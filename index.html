@@ -192,6 +192,10 @@
   #watchDate::-webkit-calendar-picker-indicator{opacity:.55;cursor:pointer;filter:invert(1)}
   .multi-panel .optcnt{color:var(--ink-faint);font-size:11px;margin-left:3px}
   .multi-panel label.zero{opacity:.4}
+  /* back-to-top */
+  .totop{position:fixed;right:16px;bottom:calc(16px + env(safe-area-inset-bottom,0px));width:42px;height:42px;border-radius:50%;background:var(--panel);border:1px solid var(--line);color:var(--ink-dim);font-size:20px;line-height:1;display:flex;align-items:center;justify-content:center;cursor:pointer;opacity:0;pointer-events:none;transition:opacity .2s ease;z-index:120;box-shadow:0 4px 14px rgba(0,0,0,.4)}
+  .totop.show{opacity:.9;pointer-events:auto}
+  .totop:hover{opacity:1;color:var(--ink)}
   .mbody>.minput{margin-top:8px} .mbody>.minput:first-child{margin-top:0}
   .addrow{display:flex;gap:8px;margin-top:8px}
   .addsel{appearance:none;-webkit-appearance:none;cursor:pointer}
@@ -267,6 +271,8 @@ const DATA=JSON.parse(document.getElementById('DATA').textContent);
 const COLS=DATA.columns, ci=n=>COLS.indexOf(n);
 const C={series:ci('Series'),title:ci('Movie Title'),year:ci('Year'),genre:ci('Genre'),rating:ci('Rating'),dir:ci('Director'),cast:ci('Main Cast'),
   meta:ci('Metascore'),rt:ci('RT Tomatometer'),audience:ci('Audience Score'),owner:ci('Owner'),type:ci('Type'),summ:ci('Brief Summary'),loc:ci('Location'),id:ci('ID'),mid:ci('MID')};
+// The 20 most-recently-added catalog entries, by disc ID (mv#### increments as movies are added).
+const RECENT_ADDS=(function(){const ids=DATA.rows.map(r=>r[C.id]).filter(x=>/^mv\d+$/.test(x)).sort((a,b)=>parseInt(b.slice(2),10)-parseInt(a.slice(2),10)); return new Set(ids.slice(0,20));})();
 const blank=v=>v===''||v===null||(typeof v==='string'&&!v.trim());
 const HD=new Set(['1080 Blu-ray','4K Ultra HD']);
 const isHD=r=>HD.has(r[C.type]);
@@ -509,7 +515,7 @@ makeMulti('mRating','Ratings',ratingOpts,state.ratings,'ratings');
 makeMulti('mDecade','Decades',decadeOpts,state.decades,'decades');
 makeMulti('mOwner','Owners',()=>colOpts(C.owner),state.owners,'owners');
 makeMulti('mType','Formats',typeOpts,state.types,'types');
-makeMulti('mStatus','Status',()=>['Not watched','Watched','On loan'],state.statuses,'statuses');
+makeMulti('mStatus','Status',()=>['Recently added','Not watched','Watched','On loan'],state.statuses,'statuses');
 
 const FILTERSPEC=[['Genre','genres','mGenre'],['Rating','ratings','mRating'],['Decade','decades','mDecade'],['Owner','owners','mOwner'],['Format','types','mType'],['Status','statuses','mStatus']];
 function anyFilter(){return !!state.q || state.wlOnly || FILTERSPEC.some(([_,k])=>state[k].size);}
@@ -529,7 +535,7 @@ function matchFilters(r,except){
   if(except!=='decades'&&state.decades.size&&!state.decades.has(decadeOf(r[C.year])))return false;
   if(except!=='owners'&&state.owners.size&&!state.owners.has(r[C.owner]))return false;
   if(except!=='types'&&state.types.size&&!state.types.has(r[C.type]))return false;
-  if(except!=='statuses'&&state.statuses.size){const okS=[...state.statuses].some(st=>{if(st==='On loan')return !!loanOf(r[C.id]); const w=watchInfo(r); const seen=!!(w&&w.last); return st==='Watched'?seen:(st==='Not watched'?!seen:false);}); if(!okS)return false;}
+  if(except!=='statuses'&&state.statuses.size){const okS=[...state.statuses].some(st=>{if(st==='On loan')return !!loanOf(r[C.id]); if(st==='Recently added')return RECENT_ADDS.has(r[C.id]); const w=watchInfo(r); const seen=!!(w&&w.last); return st==='Watched'?seen:(st==='Not watched'?!seen:false);}); if(!okS)return false;}
   if(state.wlOnly&&!watchlistOf(r))return false;
   if(q){const hay=deAccent([r[C.title],r[C.series],r[C.genre],r[C.dir],r[C.cast],r[C.summ]].join(' ').toLowerCase()); if(!hay.includes(q))return false;}
   return true;
@@ -538,7 +544,7 @@ function facetCountsFor(key){
   const map={}, idx={genres:C.genre,ratings:C.rating,owners:C.owner,types:C.type}[key];
   for(const r of tabRows(state.tab)){
     if(!matchFilters(r,key))continue;
-    if(key==='statuses'){const w=watchInfo(r); const seen=!!(w&&w.last); const sk=seen?'Watched':'Not watched'; map[sk]=(map[sk]||0)+1; if(loanOf(r[C.id]))map['On loan']=(map['On loan']||0)+1; continue;}
+    if(key==='statuses'){const w=watchInfo(r); const seen=!!(w&&w.last); const sk=seen?'Watched':'Not watched'; map[sk]=(map[sk]||0)+1; if(loanOf(r[C.id]))map['On loan']=(map['On loan']||0)+1; if(RECENT_ADDS.has(r[C.id]))map['Recently added']=(map['Recently added']||0)+1; continue;}
     const v=key==='decades'?decadeOf(r[C.year]):r[idx];
     if(v!==undefined&&v!==null&&String(v).trim())map[v]=(map[v]||0)+1;
   }
@@ -641,6 +647,7 @@ function render(){buildWatchIndex(); updateAddBtn();
   const rows=filtered(base);
   renderStatsPanel(rows, base.length);
   clearBtn.style.display=anyFilter()?'':'none';
+  if(anyFilter()) clearBtn.textContent='Clear all ('+rows.length+')';
   const narrow = mq.matches;
   const mobile = narrow ? true : (state.view==='cards');
   viewBtn.style.display = narrow ? 'none' : '';
@@ -709,6 +716,16 @@ document.addEventListener('visibilitychange',()=>{ if(document.visibilityState==
   window.addEventListener('touchend',()=>{ if(!pulling)return; pulling=false;
     if(dy>TH){ pill.querySelector('.ptrtxt').textContent='Refreshing…'; pill.querySelector('.ptrico').textContent='⟳'; pill.style.transform='translateX(-50%) translateY(60px)'; pill.style.opacity='1'; location.reload(); }
     else { pill.style.transform='translateX(-50%) translateY(-60px)'; pill.style.opacity='0'; } dy=0; });
+})();
+
+/* ---- back-to-top button (appears after scrolling the list) ---- */
+(function(){
+  const sc=document.querySelector('.tablewrap'); if(!sc)return;
+  const btn=document.createElement('button'); btn.className='totop'; btn.type='button'; btn.setAttribute('aria-label','Back to top'); btn.innerHTML='&#8593;';
+  document.body.appendChild(btn);
+  let tick=false;
+  sc.addEventListener('scroll',()=>{ if(tick)return; tick=true; requestAnimationFrame(()=>{ btn.classList.toggle('show', sc.scrollTop>400); tick=false; }); },{passive:true});
+  btn.onclick=()=>sc.scrollTo({top:0,behavior:'smooth'});
 })();
 </script>
 </body></html>

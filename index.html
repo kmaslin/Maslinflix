@@ -196,6 +196,7 @@
   .totop{position:fixed;right:16px;bottom:calc(16px + env(safe-area-inset-bottom,0px));width:42px;height:42px;border-radius:50%;background:var(--panel);border:1px solid var(--line);color:var(--ink-dim);font-size:20px;line-height:1;display:flex;align-items:center;justify-content:center;cursor:pointer;opacity:0;pointer-events:none;transition:opacity .2s ease;z-index:120;box-shadow:0 4px 14px rgba(0,0,0,.4)}
   .totop.show{opacity:.9;pointer-events:auto}
   .totop:hover{opacity:1;color:var(--ink)}
+  .clearbtn .ccount{font-size:.8em;opacity:.7;font-weight:400;margin-left:2px}
   .mbody>.minput{margin-top:8px} .mbody>.minput:first-child{margin-top:0}
   .addrow{display:flex;gap:8px;margin-top:8px}
   .addsel{appearance:none;-webkit-appearance:none;cursor:pointer}
@@ -647,7 +648,7 @@ function render(){buildWatchIndex(); updateAddBtn();
   const rows=filtered(base);
   renderStatsPanel(rows, base.length);
   clearBtn.style.display=anyFilter()?'':'none';
-  if(anyFilter()) clearBtn.textContent='Clear all '+rows.length+'/'+base.length;
+  if(anyFilter()) clearBtn.innerHTML='Clear all <span class="ccount">('+rows.length+'/'+base.length+')</span>';
   const narrow = mq.matches;
   const mobile = narrow ? true : (state.view==='cards');
   viewBtn.style.display = narrow ? 'none' : '';

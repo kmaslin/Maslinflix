@@ -387,10 +387,10 @@ function openWatch(id){
   const wi=watchInfo(r); let hist='';
   if(wi&&wi.last){const grp=watchByDate(wi);
     hist='<div class="addwatchhd">Past watches (tap &times; to remove)</div>'+grp.map(([iso,names])=>'<div class="wledit"><span>'+fmtDate(iso)+' &mdash; '+esc(names.join(', '))+'</span><button class="wlx" type="button" title="Remove this watch" data-iso="'+esc(iso)+'">&times;</button></div>').join('');}
-  showModal('Watched tonight','<div class="mtitle">'+esc(r[C.title])+'</div><div class="wgrid">'+boxes+'</div>'+wlNote+hist,
+  showModal('Watched tonight','<div class="mtitle">'+esc(r[C.title])+'</div><div class="wgrid">'+boxes+'</div><div class="addwatchhd">Date watched</div><input type="date" id="watchDate" class="minput" value="'+today()+'" max="'+today()+'">'+wlNote+hist,
     'Save', async()=>{
       const who=[...document.querySelectorAll('#modal .wchk input:checked')].map(c=>c.value);
-      const d=today();
+      const de=document.getElementById('watchDate'); const d=(de&&de.value)||today();
       (SYNC.watched[mk]=SYNC.watched[mk]||[]).push({date:d,who,format:r[C.type]});
       const wasOnList=!!SYNC.watchlist[mk]; if(wasOnList) delete SYNC.watchlist[mk];
       closeModal(); render();

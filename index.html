@@ -186,6 +186,10 @@
   .wchk input{accent-color:var(--accent);width:16px;height:16px;cursor:pointer}
   .minput{width:100%;box-sizing:border-box;background:var(--bg);border:1px solid var(--line);color:var(--ink);padding:10px 12px;border-radius:6px;font-family:var(--sans);font-size:15px}
   .minput:focus{border-color:var(--accent);outline:none}
+  #watchDate{-webkit-appearance:none;appearance:none;text-align:left}
+  #watchDate::-webkit-date-and-time-value{text-align:left}
+  #watchDate::-webkit-clear-button,#watchDate::-webkit-inner-spin-button{-webkit-appearance:none;display:none}
+  #watchDate::-webkit-calendar-picker-indicator{opacity:.55;cursor:pointer;filter:invert(1)}
   .mbody>.minput{margin-top:8px} .mbody>.minput:first-child{margin-top:0}
   .addrow{display:flex;gap:8px;margin-top:8px}
   .addsel{appearance:none;-webkit-appearance:none;cursor:pointer}
@@ -380,14 +384,14 @@ function showModal(titleTxt, inner, okLabel, onOk, afterOpen){
 function closeModal(){const m=document.getElementById('modal'); m.classList.remove('open'); m.innerHTML='';}
 function openWatch(id){
   const r=rowById(id); if(!r)return;
-  if(!CONFIG.endpoint){showModal('Watched tonight','<p class="mnote">Syncing isn’t set up yet, so this can’t be saved. Add your Apps Script URL to CONFIG.endpoint first.</p>','OK',closeModal);return;}
+  if(!CONFIG.endpoint){showModal('Mark watched','<p class="mnote">Syncing isn’t set up yet, so this can’t be saved. Add your Apps Script URL to CONFIG.endpoint first.</p>','OK',closeModal);return;}
   const mk=midOf(r); const onList=!!SYNC.watchlist[mk];
   const boxes=CONFIG.watchers.map(w=>'<label class="wchk"><input type="checkbox" value="'+esc(w)+'"> '+esc(w)+'</label>').join('');
   const wlNote=onList?'<p class="mnote">On the watchlist &mdash; saving this will clear it from the list.</p>':'';
   const wi=watchInfo(r); let hist='';
   if(wi&&wi.last){const grp=watchByDate(wi);
     hist='<div class="addwatchhd">Past watches (tap &times; to remove)</div>'+grp.map(([iso,names])=>'<div class="wledit"><span>'+fmtDate(iso)+' &mdash; '+esc(names.join(', '))+'</span><button class="wlx" type="button" title="Remove this watch" data-iso="'+esc(iso)+'">&times;</button></div>').join('');}
-  showModal('Watched tonight','<div class="mtitle">'+esc(r[C.title])+'</div><div class="wgrid">'+boxes+'</div><div class="addwatchhd">Date watched</div><input type="date" id="watchDate" class="minput" value="'+today()+'" max="'+today()+'">'+wlNote+hist,
+  showModal('Mark watched','<div class="mtitle">'+esc(r[C.title])+'</div><div class="wgrid">'+boxes+'</div><div class="addwatchhd">Date watched</div><input type="date" id="watchDate" class="minput" value="'+today()+'" max="'+today()+'">'+wlNote+hist,
     'Save', async()=>{
       const who=[...document.querySelectorAll('#modal .wchk input:checked')].map(c=>c.value);
       const de=document.getElementById('watchDate'); const d=(de&&de.value)||today();

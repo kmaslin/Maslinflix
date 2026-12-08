@@ -647,7 +647,7 @@ function render(){buildWatchIndex(); updateAddBtn();
   const rows=filtered(base);
   renderStatsPanel(rows, base.length);
   clearBtn.style.display=anyFilter()?'':'none';
-  if(anyFilter()) clearBtn.textContent='Clear all ('+rows.length+')';
+  if(anyFilter()) clearBtn.textContent='Clear all '+rows.length+'/'+base.length;
   const narrow = mq.matches;
   const mobile = narrow ? true : (state.view==='cards');
   viewBtn.style.display = narrow ? 'none' : '';

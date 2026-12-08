@@ -268,10 +268,10 @@ const C={series:ci('Series'),title:ci('Movie Title'),year:ci('Year'),genre:ci('G
 const blank=v=>v===''||v===null||(typeof v==='string'&&!v.trim());
 const HD=new Set(['1080 Blu-ray','4K Ultra HD']);
 const isHD=r=>HD.has(r[C.type]);
-const TABS={hd:{label:'HD Movies',test:isHD,formats:['4K Ultra HD','1080 Blu-ray']},
+const TABS={all:{label:'All',test:()=>true,formats:['4K Ultra HD','1080 Blu-ray','DVD','DVD Backup','Stream','Theater','Digital']},
+  hd:{label:'HD Movies',test:isHD,formats:['4K Ultra HD','1080 Blu-ray']},
   archive:{label:'SD Movies',test:r=>r[C.type]==='DVD'||r[C.type]==='DVD Backup',formats:['DVD','DVD Backup']},
-  stream:{label:'Other',test:r=>r[C.type]==='Stream'||r[C.type]==='Theater'||r[C.type]==='Digital',formats:['Stream','Theater','Digital']},
-  all:{label:'All',test:()=>true,formats:['4K Ultra HD','1080 Blu-ray','DVD','DVD Backup','Stream','Theater','Digital']}};
+  stream:{label:'Other',test:r=>r[C.type]==='Stream'||r[C.type]==='Theater'||r[C.type]==='Digital',formats:['Stream','Theater','Digital']}};
 function tabRows(t){return DATA.rows.filter(TABS[t].test);}
 function typeBadge(t){if(!t)return''; const m={'4K Ultra HD':['b-4k','4K UHD'],'1080 Blu-ray':['b-blu','BLU-RAY'],'DVD':['b-dvd','DVD'],'DVD Backup':['b-backup','DVD RIP'],'Stream':['b-stream','STREAM'],'Theater':['b-theater','THEATER'],'Digital':['b-digital','DIGITAL']}[t]||['b-dvd',t]; return '<span class="badge '+m[0]+'">'+m[1]+'</span>';}
 function esc(s){return String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));}
@@ -473,7 +473,7 @@ function openAdd(){
 function updateAddBtn(){const el=document.getElementById('addBtn'); if(!el)return; const n=(SYNC.pending||[]).length; el.innerHTML='<span class="addplus">&#43;</span> Movie'+(n?' ('+n+')':'');}
 document.addEventListener('click',(e)=>{const b=e.target.closest&&e.target.closest('.act'); if(b){e.stopPropagation(); const id=b.dataset.id; const a=b.dataset.act; if(a==='watch')openWatch(id); else if(a==='lend')openLend(id); else if(a==='watchlist')openWatchlist(id);}});
 
-let state={tab:'hd',q:'',genres:new Set(),ratings:new Set(),decades:new Set(),owners:new Set(),types:new Set(),statuses:new Set(),sort:C.series,dir:1,showStats:false,view:'auto',wlOnly:false};
+let state={tab:'all',q:'',genres:new Set(),ratings:new Set(),decades:new Set(),owners:new Set(),types:new Set(),statuses:new Set(),sort:C.series,dir:1,showStats:false,view:'auto',wlOnly:false};
 
 function closeAllPanels(){document.querySelectorAll('.multi-panel.open').forEach(p=>p.classList.remove('open'));}
 document.addEventListener('click',()=>closeAllPanels());

@@ -190,6 +190,8 @@
   #watchDate::-webkit-date-and-time-value{text-align:left}
   #watchDate::-webkit-clear-button,#watchDate::-webkit-inner-spin-button{-webkit-appearance:none;display:none}
   #watchDate::-webkit-calendar-picker-indicator{opacity:.55;cursor:pointer;filter:invert(1)}
+  .multi-panel .optcnt{color:var(--ink-faint);font-size:11px;margin-left:3px}
+  .multi-panel label.zero{opacity:.4}
   .mbody>.minput{margin-top:8px} .mbody>.minput:first-child{margin-top:0}
   .addrow{display:flex;gap:8px;margin-top:8px}
   .addsel{appearance:none;-webkit-appearance:none;cursor:pointer}
@@ -477,13 +479,14 @@ let state={tab:'all',q:'',genres:new Set(),ratings:new Set(),decades:new Set(),o
 
 function closeAllPanels(){document.querySelectorAll('.multi-panel.open').forEach(p=>p.classList.remove('open'));}
 document.addEventListener('click',()=>closeAllPanels());
-function makeMulti(elId,label,getOptions,selSet){
+function makeMulti(elId,label,getOptions,selSet,countKey){
   const el=document.getElementById(elId);
   el.innerHTML='<button class="multi-btn" type="button"></button><div class="multi-panel"></div>';
   const btn=el.querySelector('.multi-btn'), panel=el.querySelector('.multi-panel');
   function syncLabel(){const n=selSet.size; btn.textContent=n===0?label:(n===1?[...selSet][0]:n+' selected'); btn.classList.toggle('on',n>0);}
-  function rebuild(){const opts=getOptions();
-    panel.innerHTML=opts.map(o=>'<label><input type="checkbox" value="'+esc(o)+'"'+(selSet.has(o)?' checked':'')+'>'+esc(o)+'</label>').join('')+'<button class="multi-clear" type="button">Clear</button>';
+  function rebuild(){const opts=getOptions(); const counts=countKey?facetCountsFor(countKey):null;
+    panel.innerHTML=opts.map(o=>{const c=counts?(counts[o]||0):null; const cnt=c!=null?' <span class="optcnt">('+c+')</span>':'';
+      return '<label'+(c===0?' class="zero"':'')+'><input type="checkbox" value="'+esc(o)+'"'+(selSet.has(o)?' checked':'')+'>'+esc(o)+cnt+'</label>';}).join('')+'<button class="multi-clear" type="button">Clear</button>';
     panel.querySelectorAll('input').forEach(cb=>cb.onchange=()=>{cb.checked?selSet.add(cb.value):selSet.delete(cb.value); syncLabel(); render();});
     panel.querySelector('.multi-clear').onclick=(e)=>{e.stopPropagation(); selSet.clear(); rebuild(); syncLabel(); render();};
     syncLabel();}
@@ -501,12 +504,12 @@ function colOpts(idx){return [...new Set(tabRows(state.tab).map(r=>r[idx]).filte
 function ratingOpts(){const p=new Set(tabRows(state.tab).map(r=>r[C.rating]).filter(v=>String(v).trim())); return RORDER.filter(x=>p.has(x)).concat([...p].filter(x=>!RORDER.includes(x)));}
 function decadeOpts(){const p=new Set(tabRows(state.tab).map(r=>decadeOf(r[C.year])).filter(v=>v)); return [...p].sort().reverse();}
 function typeOpts(){const present=new Set(tabRows(state.tab).map(r=>r[C.type])); return TABS[state.tab].formats.filter(f=>present.has(f));}
-makeMulti('mGenre','Genres',()=>colOpts(C.genre),state.genres);
-makeMulti('mRating','Ratings',ratingOpts,state.ratings);
-makeMulti('mDecade','Decades',decadeOpts,state.decades);
-makeMulti('mOwner','Owners',()=>colOpts(C.owner),state.owners);
-makeMulti('mType','Formats',typeOpts,state.types);
-makeMulti('mStatus','Status',()=>['Not watched','Watched','On loan'],state.statuses);
+makeMulti('mGenre','Genres',()=>colOpts(C.genre),state.genres,'genres');
+makeMulti('mRating','Ratings',ratingOpts,state.ratings,'ratings');
+makeMulti('mDecade','Decades',decadeOpts,state.decades,'decades');
+makeMulti('mOwner','Owners',()=>colOpts(C.owner),state.owners,'owners');
+makeMulti('mType','Formats',typeOpts,state.types,'types');
+makeMulti('mStatus','Status',()=>['Not watched','Watched','On loan'],state.statuses,'statuses');
 
 const FILTERSPEC=[['Genre','genres','mGenre'],['Rating','ratings','mRating'],['Decade','decades','mDecade'],['Owner','owners','mOwner'],['Format','types','mType'],['Status','statuses','mStatus']];
 function anyFilter(){return !!state.q || state.wlOnly || FILTERSPEC.some(([_,k])=>state[k].size);}
@@ -519,16 +522,30 @@ function renderHead(){const ths=HEADCOLS.map(([lbl,idx,cls])=>{const s=state.sor
   ths.splice(ths.length-1,0,'<th class="nosort">Last Watched</th>','<th class="nosort">Loan</th>','<th class="nosort">Actions</th>');
   head.innerHTML=ths.join('');
   head.querySelectorAll('th[data-i]').forEach(th=>th.onclick=()=>{const i=+th.dataset.i; if(state.sort===i)state.dir*=-1;else{state.sort=i;state.dir=1;} render();});}
-function filtered(base){const q=state.q.toLowerCase();
-  let rows=base.filter(r=>{
-    if(state.genres.size&&!state.genres.has(r[C.genre]))return false;
-    if(state.ratings.size&&!state.ratings.has(r[C.rating]))return false;
-    if(state.decades.size&&!state.decades.has(decadeOf(r[C.year])))return false;
-    if(state.owners.size&&!state.owners.has(r[C.owner]))return false;
-    if(state.types.size&&!state.types.has(r[C.type]))return false;
-    if(state.statuses.size){const okS=[...state.statuses].some(st=>{if(st==='On loan')return !!loanOf(r[C.id]); const w=watchInfo(r); const seen=!!(w&&w.last); return st==='Watched'?seen:(st==='Not watched'?!seen:false);}); if(!okS)return false;}
-    if(state.wlOnly&&!watchlistOf(r))return false;
-    if(q){const hay=[r[C.title],r[C.series],r[C.genre],r[C.dir],r[C.cast],r[C.summ]].join(' ').toLowerCase(); if(!hay.includes(q))return false;} return true;});
+function matchFilters(r,except){
+  const q=deAccent(state.q.toLowerCase());
+  if(except!=='genres'&&state.genres.size&&!state.genres.has(r[C.genre]))return false;
+  if(except!=='ratings'&&state.ratings.size&&!state.ratings.has(r[C.rating]))return false;
+  if(except!=='decades'&&state.decades.size&&!state.decades.has(decadeOf(r[C.year])))return false;
+  if(except!=='owners'&&state.owners.size&&!state.owners.has(r[C.owner]))return false;
+  if(except!=='types'&&state.types.size&&!state.types.has(r[C.type]))return false;
+  if(except!=='statuses'&&state.statuses.size){const okS=[...state.statuses].some(st=>{if(st==='On loan')return !!loanOf(r[C.id]); const w=watchInfo(r); const seen=!!(w&&w.last); return st==='Watched'?seen:(st==='Not watched'?!seen:false);}); if(!okS)return false;}
+  if(state.wlOnly&&!watchlistOf(r))return false;
+  if(q){const hay=deAccent([r[C.title],r[C.series],r[C.genre],r[C.dir],r[C.cast],r[C.summ]].join(' ').toLowerCase()); if(!hay.includes(q))return false;}
+  return true;
+}
+function facetCountsFor(key){
+  const map={}, idx={genres:C.genre,ratings:C.rating,owners:C.owner,types:C.type}[key];
+  for(const r of tabRows(state.tab)){
+    if(!matchFilters(r,key))continue;
+    if(key==='statuses'){const w=watchInfo(r); const seen=!!(w&&w.last); const sk=seen?'Watched':'Not watched'; map[sk]=(map[sk]||0)+1; if(loanOf(r[C.id]))map['On loan']=(map['On loan']||0)+1; continue;}
+    const v=key==='decades'?decadeOf(r[C.year]):r[idx];
+    if(v!==undefined&&v!==null&&String(v).trim())map[v]=(map[v]||0)+1;
+  }
+  return map;
+}
+function filtered(base){
+  let rows=base.filter(r=>matchFilters(r,null));
   const s=state.sort,d=state.dir;
   function cmp(a,b,s,d){let x=a[s],y=b[s];
     if(s==='SEEN'){const dx=(watchInfo(a)||{}).last||'',dy=(watchInfo(b)||{}).last||''; if(dx===dy)return 0; return dx.localeCompare(dy)*d;}

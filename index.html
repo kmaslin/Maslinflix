@@ -197,6 +197,9 @@
   .totop.show{opacity:.9;pointer-events:auto}
   .totop:hover{opacity:1;color:var(--ink)}
   .clearbtn .ccount{font-size:.8em;opacity:.7;font-weight:400;margin-left:2px}
+  .pwrow{margin-top:16px;font-size:12px;color:var(--ink-dim);display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+  .pwbtn{background:var(--panel);border:1px solid var(--line);color:var(--ink);font-size:12px;padding:4px 11px;border-radius:6px;cursor:pointer;font-family:var(--sans)}
+  .pwbtn:hover{border-color:var(--accent)}
   .mbody>.minput{margin-top:8px} .mbody>.minput:first-child{margin-top:0}
   .addrow{display:flex;gap:8px;margin-top:8px}
   .addsel{appearance:none;-webkit-appearance:none;cursor:pointer}
@@ -307,6 +310,10 @@ const CONFIG={
   watchers:['Keith','Leigh Ann','Iain','Dad','Mum','Guest']
 };
 const OWNERLESS=new Set(['Stream','Theater']);
+// Family password: kept only on this device; sent with every change. Reads stay open.
+const PW_KEY='maslinflix.familyPassword';
+let FAMILY_PW=''; try{FAMILY_PW=localStorage.getItem(PW_KEY)||'';}catch(e){}
+let pwAsked=false, pwQueue=[];
 const SYNC={watched:{},loans:{},pending:[],watchlist:{},on:false,err:false};
 let _lastSig='';
 function syncSig(){return JSON.stringify([SYNC.watched,SYNC.loans,SYNC.pending,SYNC.watchlist]);}
@@ -344,13 +351,27 @@ async function syncFetch(){
 }
 async function postAction(payload){
   if(!CONFIG.endpoint)return null;
-  payload.pass=CONFIG.pass;
+  payload.pass=FAMILY_PW;
   try{
     const res=await fetch(CONFIG.endpoint,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify(payload)});
     const j=await res.json();
     if(j&&j.ok){SYNC.watched=j.watched||{}; SYNC.loans=j.loans||{}; SYNC.pending=j.pending||[]; SYNC.watchlist=j.watchlist||{}; SYNC.err=false; _lastSig=syncSig(); updateSyncDot(); updateAddBtn(); return j;}
+    if(j&&j.locked){SYNC.err=true; updateSyncDot(); pwQueue.push(payload); if(!pwAsked){pwAsked=true; openPw(true);} return null;}
     SYNC.err=true; updateSyncDot(); showToast('Couldn’t save — tap Retry.',()=>{postAction(payload).then(r=>{if(r)render();});}); return null;
   }catch(e){SYNC.err=true; updateSyncDot(); showToast('Couldn’t save — check your connection.',()=>{postAction(payload).then(r=>{if(r)render();});}); return null;}
+}
+function openPw(fromWrong){
+  const msg=(fromWrong&&FAMILY_PW)?'That password didn’t work. Enter the current family password.':'Changes to the catalog need the family password. You only enter it once on this device.';
+  showModal('Family password','<p class="mnote">'+msg+'</p><input type="password" id="pwInput" class="minput" autocomplete="current-password" placeholder="Family password">','Unlock',
+    ()=>{const i=document.getElementById('pwInput'); savePw(i?i.value.trim():'');},
+    ()=>{const i=document.getElementById('pwInput'); if(i){i.focus(); i.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault(); savePw(i.value.trim());}});}});
+}
+function savePw(v){
+  if(!v)return;
+  FAMILY_PW=v; try{localStorage.setItem(PW_KEY,v);}catch(e){}
+  closeModal(); pwAsked=false;
+  const q=pwQueue; pwQueue=[];
+  (async()=>{let okAny=false; for(const p of q){const r=await postAction(p); if(r)okAny=true;} if(okAny)render(); else syncFetch();})();
 }
 function updateSyncDot(){const d=document.getElementById('syncdot'); if(!d)return;
   if(!CONFIG.endpoint){d.className='syncdot off'; d.title='Syncing not set up (local only)';}
@@ -585,7 +606,9 @@ function renderStatsPanel(rows, totalBase){
     '<div class="sbox"><h4>By watcher</h4>'+(Object.keys(byWatcher).length?bars(byWatcher,'var(--accent)'):'<div class="skv"><span class="k">No watches yet</span><span class="v">—</span></div>')+'</div>'+
     '<div class="sbox"><h4>By format</h4>'+bars(fmt,'var(--accent)')+'</div>'+
     '<div class="sbox"><h4>Top genres</h4>'+bars(gen,'var(--genre)')+'</div>'+
-    '<div class="sbox"><h4>By decade</h4>'+bars(dec,'#8ec07c',true)+'</div></div>';
+    '<div class="sbox"><h4>By decade</h4>'+bars(dec,'#8ec07c',true)+'</div></div>'+
+    '<div class="pwrow">'+(FAMILY_PW?'🔒 Family password saved on this device':'Family password not entered on this device')+' <button class="pwbtn" id="pwEnterBtn" type="button">'+(FAMILY_PW?'Change':'Enter')+'</button></div>';
+  {const pb=document.getElementById('pwEnterBtn'); if(pb)pb.onclick=()=>openPw(false);}
 }
 function renderTabs(){
   tabs.innerHTML=Object.entries(TABS).map(([k,t])=>{const n=tabRows(k).length; const active=state.tab===k?'active':'';

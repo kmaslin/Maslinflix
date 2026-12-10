@@ -373,6 +373,7 @@ function savePw(v){
   const q=pwQueue; pwQueue=[];
   (async()=>{let okAny=false; for(const p of q){const r=await postAction(p); if(r)okAny=true;} if(okAny)render(); else syncFetch();})();
 }
+function forgetPw(){FAMILY_PW=''; try{localStorage.removeItem(PW_KEY);}catch(e){} pwAsked=false; pwQueue=[]; showToast('Password forgotten on this device.'); render();}
 function updateSyncDot(){const d=document.getElementById('syncdot'); if(!d)return;
   if(!CONFIG.endpoint){d.className='syncdot off'; d.title='Syncing not set up (local only)';}
   else if(SYNC.err){d.className='syncdot bad'; d.title='Sync error — changes may not be saved';}
@@ -607,8 +608,9 @@ function renderStatsPanel(rows, totalBase){
     '<div class="sbox"><h4>By format</h4>'+bars(fmt,'var(--accent)')+'</div>'+
     '<div class="sbox"><h4>Top genres</h4>'+bars(gen,'var(--genre)')+'</div>'+
     '<div class="sbox"><h4>By decade</h4>'+bars(dec,'#8ec07c',true)+'</div></div>'+
-    '<div class="pwrow">'+(FAMILY_PW?'🔒 Family password saved on this device':'Family password not entered on this device')+' <button class="pwbtn" id="pwEnterBtn" type="button">'+(FAMILY_PW?'Change':'Enter')+'</button></div>';
-  {const pb=document.getElementById('pwEnterBtn'); if(pb)pb.onclick=()=>openPw(false);}
+    '<div class="pwrow">'+(FAMILY_PW?'🔒 Family password saved on this device':'Family password not entered on this device')+' <button class="pwbtn" id="pwEnterBtn" type="button">'+(FAMILY_PW?'Change':'Enter')+'</button>'+(FAMILY_PW?' <button class="pwbtn" id="pwForgetBtn" type="button">Forget on this device</button>':'')+'</div>';
+  {const pb=document.getElementById('pwEnterBtn'); if(pb)pb.onclick=()=>openPw(false);
+   const fb=document.getElementById('pwForgetBtn'); if(fb)fb.onclick=forgetPw;}
 }
 function renderTabs(){
   tabs.innerHTML=Object.entries(TABS).map(([k,t])=>{const n=tabRows(k).length; const active=state.tab===k?'active':'';

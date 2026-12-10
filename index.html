@@ -364,8 +364,11 @@ function openPw(fromWrong){
   const msg=(fromWrong&&FAMILY_PW)?'That password didn’t work. Enter the current family password.':'Changes to the catalog need the family password. You only enter it once on this device.';
   showModal('Family password','<p class="mnote">'+msg+'</p><input type="password" id="pwInput" class="minput" autocomplete="current-password" placeholder="Family password">','Unlock',
     ()=>{const i=document.getElementById('pwInput'); savePw(i?i.value.trim():'');},
-    ()=>{const i=document.getElementById('pwInput'); if(i){i.focus(); i.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault(); savePw(i.value.trim());}});}});
+    ()=>{const i=document.getElementById('pwInput'); if(i){i.focus(); i.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault(); savePw(i.value.trim());}});}
+      const c=document.querySelector('#modal .mfoot .cancel'); if(c)c.onclick=cancelPw;
+      const m=document.getElementById('modal'); m.onclick=(e)=>{if(e.target===m)cancelPw();};});
 }
+function cancelPw(){pwQueue=[]; pwAsked=false; SYNC.err=false; closeModal(); updateSyncDot(); syncFetch();}
 function savePw(v){
   if(!v)return;
   FAMILY_PW=v; try{localStorage.setItem(PW_KEY,v);}catch(e){}

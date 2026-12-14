@@ -321,7 +321,7 @@ const CONFIG={
   pass:'gizmo',           /* must match SECRET in the Apps Script */
   watchers:['Keith','Leigh Ann','Iain','Dad','Mum','Guest']
 };
-const BUILD='2026.12.14-1';   // bump this AND version.json together on every deploy
+const BUILD='2026.12.14-2';   // bump this AND version.json together on every deploy
 const OWNERLESS=new Set(['Stream','Theater']);
 async function checkForUpdate(){
   try{const r=await fetch('version.json?t='+Date.now(),{cache:'no-store'}); const j=await r.json();
@@ -503,26 +503,30 @@ function openAdd(){
   const fmts=['4K Ultra HD','1080 Blu-ray','DVD','DVD Backup','Stream','Theater','Digital'];
   const owners=['Keith','Dad'];
   const watchBoxes=CONFIG.watchers.map(w=>'<label class="wchk"><input type="checkbox" value="'+esc(w)+'"> '+esc(w)+'</label>').join('');
+  const wlBoxes=CONFIG.watchers.map(w=>'<label class="wchk"><input type="checkbox" value="'+esc(w)+'"> '+esc(w)+'</label>').join('');
   let pend='';
   if(SYNC.pending&&SYNC.pending.length){pend='<div class="pendlist"><div class="pendhd">On the add list ('+SYNC.pending.length+')</div>'+SYNC.pending.map(x=>'<div class="pendrow">'+esc(x.title)+(x.status==='review'?' <span class="pendtag">awaiting details</span>':'')+' <span class="pendmeta">'+esc([x.format,x.owner].filter(Boolean).join(' · ')+(x.watchedWho?' · watched: '+x.watchedWho:''))+'</span></div>').join('')+'</div>';}
   const inner='<input id="addTitle" class="minput" placeholder="Movie title" autocomplete="off">'+
     '<div class="addrow"><select id="addFmt" class="minput addsel">'+fmts.map(f=>'<option>'+esc(f)+'</option>').join('')+'</select>'+
     '<select id="addOwner" class="minput addsel">'+owners.map(o=>'<option>'+esc(o)+'</option>').join('')+'</select></div>'+
     '<input id="addNote" class="minput" placeholder="Note (optional)" autocomplete="off">'+
-    '<div class="addwatchhd">Already watched it? Tag who (optional)</div><div class="wgrid">'+watchBoxes+'</div>'+pend;
-  const doAdd=async(title,format,owner,note,who)=>{
-    await postAction({action:'add',title:title,format:format,owner:owner,note:note,date:today(),watchedWho:who,watchedDate:who.length?today():''});
+    '<div class="addwatchhd">Already watched it? Tag who (optional)</div><div class="wgrid" id="addWatchGrid">'+watchBoxes+'</div>'+
+    '<div class="addwatchhd">Haven’t seen it? Add to watchlist for:</div><div class="wgrid" id="addWlGrid">'+wlBoxes+'</div>'+pend;
+  const doAdd=async(title,format,owner,note,who,wl)=>{
+    await postAction({action:'add',title:title,format:format,owner:owner,note:note,date:today(),watchedWho:who,watchedDate:who.length?today():'',watchlistWho:wl});
     const watchedMsg=who.length?' Marked watched by '+esc(who.join(', '))+'.':'';
-    showModal('Added to list','<p class="mnote">“'+esc(title)+'” is on your add list.'+watchedMsg+' It’ll be filled in with full details and appear after the next update.</p>','OK',closeModal);
+    const wlMsg=(wl&&wl.length)?' Added to watchlist for '+esc(wl.join(', '))+'.':'';
+    showModal('Added to list','<p class="mnote">“'+esc(title)+'” is on your add list.'+watchedMsg+wlMsg+' It’ll be filled in with full details and appear after the next update.</p>','OK',closeModal);
   };
   showModal('Add a movie',inner,'Add to list',()=>{
     const title=(document.getElementById('addTitle').value||'').trim(); if(!title)return;
     const format=document.getElementById('addFmt').value,owner=OWNERLESS.has(format)?'':document.getElementById('addOwner').value,note=(document.getElementById('addNote').value||'').trim();
-    const who=[...document.querySelectorAll('#modal .wchk input:checked')].map(c=>c.value);
+    const who=[...document.querySelectorAll('#addWatchGrid input:checked')].map(c=>c.value);
+    const wl=[...document.querySelectorAll('#addWlGrid input:checked')].map(c=>c.value);
     closeModal();
     const dup=findDup(title);
-    if(dup){showModal('Possible duplicate','<p class="mnote">This looks like it may already be in your collection:<br><b>'+esc(dup[C.title])+' ('+esc(dup[C.year])+')</b> &mdash; '+esc(fmtShort(dup[C.type]))+((dup[C.owner]&&!OWNERLESS.has(dup[C.type]))?' &middot; '+esc(dup[C.owner]):'')+'.<br><br>Add it anyway?</p>','Add anyway',()=>doAdd(title,format,owner,note,who));return;}
-    doAdd(title,format,owner,note,who);
+    if(dup){showModal('Possible duplicate','<p class="mnote">This looks like it may already be in your collection:<br><b>'+esc(dup[C.title])+' ('+esc(dup[C.year])+')</b> &mdash; '+esc(fmtShort(dup[C.type]))+((dup[C.owner]&&!OWNERLESS.has(dup[C.type]))?' &middot; '+esc(dup[C.owner]):'')+'.<br><br>Add it anyway?</p>','Add anyway',()=>doAdd(title,format,owner,note,who,wl));return;}
+    doAdd(title,format,owner,note,who,wl);
   },()=>{const i=document.getElementById('addTitle'); if(i)i.focus();
     const fs=document.getElementById('addFmt'), os=document.getElementById('addOwner');
     if(fs&&os){const upd=()=>{os.style.display=OWNERLESS.has(fs.value)?'none':'';}; fs.onchange=upd; upd();}});

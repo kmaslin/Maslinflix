@@ -1,0 +1,6 @@
+{
+  "_note": "Claude writes resolutions here; processPending() in the backend reads this file each run. 'match' = the exact title as typed in the Add list. To log a watch against a known film: {match, mid, title}. To drop a test/junk row without logging anything: {match, action:\"discard\"}.",
+  "resolutions": [
+    { "match": "Last bond movie", "action": "discard", "title": "test entry (No Time to Die) — discard, do not log" }
+  ]
+}

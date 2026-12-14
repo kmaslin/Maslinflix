@@ -192,10 +192,10 @@
   .wchk input{accent-color:var(--accent);width:16px;height:16px;cursor:pointer}
   .minput{width:100%;box-sizing:border-box;background:var(--bg);border:1px solid var(--line);color:var(--ink);padding:10px 12px;border-radius:6px;font-family:var(--sans);font-size:15px}
   .minput:focus{border-color:var(--accent);outline:none}
-  #watchDate{-webkit-appearance:none;appearance:none;text-align:left}
-  #watchDate::-webkit-date-and-time-value{text-align:left}
-  #watchDate::-webkit-clear-button,#watchDate::-webkit-inner-spin-button{-webkit-appearance:none;display:none}
-  #watchDate::-webkit-calendar-picker-indicator{opacity:.55;cursor:pointer;filter:invert(1)}
+  .mdate{-webkit-appearance:none;appearance:none;text-align:left}
+  .mdate::-webkit-date-and-time-value{text-align:left}
+  .mdate::-webkit-clear-button,.mdate::-webkit-inner-spin-button{-webkit-appearance:none;display:none}
+  .mdate::-webkit-calendar-picker-indicator{opacity:.55;cursor:pointer;filter:invert(1)}
   .multi-panel .optcnt{color:var(--ink-faint);font-size:11px;margin-left:3px}
   .multi-panel label.zero{opacity:.4}
   /* back-to-top */
@@ -320,12 +320,20 @@ const CONFIG={
   pass:'gizmo',           /* must match SECRET in the Apps Script */
   watchers:['Keith','Leigh Ann','Iain','Dad','Mum','Guest']
 };
-const BUILD='2026.12.14-2';   // bump this AND version.json together on every deploy
+const BUILD='2026.12.14-3';   // bump this AND version.json together on every deploy
 const OWNERLESS=new Set(['Stream','Theater']);
 async function checkForUpdate(){
   try{const r=await fetch('version.json?t='+Date.now(),{cache:'no-store'}); const j=await r.json();
-    if(j&&j.build&&String(j.build)!==BUILD){const b=document.getElementById('updbar'); if(b)b.classList.add('show');}}catch(e){}
+    if(!(j&&j.build)||String(j.build)===BUILD) return;
+    const modalOpen=document.getElementById('modal').classList.contains('open');
+    let already=false; try{already=sessionStorage.getItem('mfxUpd')===String(j.build);}catch(e){}
+    if(modalOpen||already){const b=document.getElementById('updbar'); if(b)b.classList.add('show'); return;}
+    try{sessionStorage.setItem('mfxUpd',String(j.build));}catch(e){}
+    location.replace(location.pathname+'?v='+Date.now());   // auto-reload to pull the new app + catalog
+  }catch(e){}
 }
+// Every refresh gesture does BOTH: pull live data AND pick up a new version/catalog.
+function refreshAll(){ syncFetch(); checkForUpdate(); }
 // Family password: kept only on this device; sent with every change. Reads stay open.
 const PW_KEY='maslinflix.familyPassword';
 let FAMILY_PW=''; try{FAMILY_PW=localStorage.getItem(PW_KEY)||'';}catch(e){}
@@ -447,7 +455,7 @@ function openWatch(id){
   const wi=watchInfo(r); let hist='';
   if(wi&&wi.last){const grp=watchByDate(wi);
     hist='<div class="addwatchhd">Past watches (tap &times; to remove)</div>'+grp.map(([iso,names])=>'<div class="wledit"><span>'+fmtDate(iso)+' &mdash; '+esc(names.join(', '))+'</span><button class="wlx" type="button" title="Remove this watch" data-iso="'+esc(iso)+'">&times;</button></div>').join('');}
-  showModal('Mark watched','<div class="mtitle">'+esc(r[C.title])+'</div><div class="wgrid">'+boxes+'</div><div class="addwatchhd">Date watched</div><input type="date" id="watchDate" class="minput" value="'+today()+'" max="'+today()+'">'+wlNote+hist,
+  showModal('Mark watched','<div class="mtitle">'+esc(r[C.title])+'</div><div class="wgrid">'+boxes+'</div><div class="addwatchhd">Date watched</div><input type="date" id="watchDate" class="minput mdate" value="'+today()+'" max="'+today()+'">'+wlNote+hist,
     'Save', async()=>{
       const who=[...document.querySelectorAll('#modal .wchk input:checked')].map(c=>c.value);
       const de=document.getElementById('watchDate'); const d=(de&&de.value)||today();
@@ -510,9 +518,10 @@ function openAdd(){
     '<select id="addOwner" class="minput addsel">'+owners.map(o=>'<option>'+esc(o)+'</option>').join('')+'</select></div>'+
     '<input id="addNote" class="minput" placeholder="Note (optional)" autocomplete="off">'+
     '<div class="addwatchhd">Already watched it? Tag who (optional)</div><div class="wgrid" id="addWatchGrid">'+watchBoxes+'</div>'+
+    '<div class="addwatchhd">Date watched</div><input type="date" id="addWatchDate" class="minput mdate" value="'+today()+'" max="'+today()+'">'+
     '<div class="addwatchhd">Haven’t seen it? Add to watchlist for:</div><div class="wgrid" id="addWlGrid">'+wlBoxes+'</div>'+pend;
-  const doAdd=async(title,format,owner,note,who,wl)=>{
-    await postAction({action:'add',title:title,format:format,owner:owner,note:note,date:today(),watchedWho:who,watchedDate:who.length?today():'',watchlistWho:wl});
+  const doAdd=async(title,format,owner,note,who,wl,wdate)=>{
+    await postAction({action:'add',title:title,format:format,owner:owner,note:note,date:today(),watchedWho:who,watchedDate:who.length?(wdate||today()):'',watchlistWho:wl});
     const watchedMsg=who.length?' Marked watched by '+esc(who.join(', '))+'.':'';
     const wlMsg=(wl&&wl.length)?' Added to watchlist for '+esc(wl.join(', '))+'.':'';
     showModal('Added to list','<p class="mnote">“'+esc(title)+'” is on your add list.'+watchedMsg+wlMsg+' It’ll be filled in with full details and appear after the next update.</p>','OK',closeModal);
@@ -522,10 +531,11 @@ function openAdd(){
     const format=document.getElementById('addFmt').value,owner=OWNERLESS.has(format)?'':document.getElementById('addOwner').value,note=(document.getElementById('addNote').value||'').trim();
     const who=[...document.querySelectorAll('#addWatchGrid input:checked')].map(c=>c.value);
     const wl=[...document.querySelectorAll('#addWlGrid input:checked')].map(c=>c.value);
+    const wdate=(document.getElementById('addWatchDate')||{}).value||today();
     closeModal();
     const dup=findDup(title);
-    if(dup){showModal('Possible duplicate','<p class="mnote">This looks like it may already be in your collection:<br><b>'+esc(dup[C.title])+' ('+esc(dup[C.year])+')</b> &mdash; '+esc(fmtShort(dup[C.type]))+((dup[C.owner]&&!OWNERLESS.has(dup[C.type]))?' &middot; '+esc(dup[C.owner]):'')+'.<br><br>Add it anyway?</p>','Add anyway',()=>doAdd(title,format,owner,note,who,wl));return;}
-    doAdd(title,format,owner,note,who,wl);
+    if(dup){showModal('Possible duplicate','<p class="mnote">This looks like it may already be in your collection:<br><b>'+esc(dup[C.title])+' ('+esc(dup[C.year])+')</b> &mdash; '+esc(fmtShort(dup[C.type]))+((dup[C.owner]&&!OWNERLESS.has(dup[C.type]))?' &middot; '+esc(dup[C.owner]):'')+'.<br><br>Add it anyway?</p>','Add anyway',()=>doAdd(title,format,owner,note,who,wl,wdate));return;}
+    doAdd(title,format,owner,note,who,wl,wdate);
   },()=>{const i=document.getElementById('addTitle'); if(i)i.focus();
     const fs=document.getElementById('addFmt'), os=document.getElementById('addOwner');
     if(fs&&os){const upd=()=>{os.style.display=OWNERLESS.has(fs.value)?'none':'';}; fs.onchange=upd; upd();}});
@@ -723,16 +733,16 @@ viewBtn.onclick=()=>{ if(mq.matches) return; state.view = (state.view==='cards')
 clearBtn.onclick=clearAll;
 fSort.onchange=e=>{const parts=e.target.value.split(':');const map={SER:C.series,TIT:C.title,YR:C.year,MET:C.meta,RT:C.rt,AUD:C.audience,RAT:C.rating,GEN:C.genre};state.sort=parts[0]==='SEEN'?'SEEN':map[parts[0]]; state.dir=+parts[1]; render();};
 wlBtn.onclick=()=>{state.wlOnly=!state.wlOnly; wlBtn.classList.toggle('on',state.wlOnly); render();};
-{const sb=document.getElementById('syncBtn'); if(sb)sb.onclick=()=>{if(SYNC.locked)openPw(true); else syncFetch();};}
+{const sb=document.getElementById('syncBtn'); if(sb)sb.onclick=()=>{if(SYNC.locked)openPw(true); else refreshAll();};}
 document.addEventListener('keydown',(e)=>{if(e.key==='Escape'){const m=document.getElementById('modal'); if(m&&m.classList.contains('open'))closeModal();}});
 {const bs=document.getElementById('appfoot'); if(bs)bs.textContent='Maslinflix+ · v'+BUILD;
  const sb2=document.getElementById('syncBtn'); if(sb2)sb2.title='Tap to sync now · v'+BUILD;
  const ub=document.getElementById('updbar'); if(ub)ub.onclick=()=>location.replace(location.pathname+'?v='+Date.now());}
-updateSyncDot(); render(); syncFetch(); checkForUpdate();
+updateSyncDot(); render(); refreshAll();
 
 /* ---- live refresh: poll while visible + on tab focus ---- */
-setInterval(()=>{ if(document.visibilityState==='visible') syncFetch(); }, 60000);
-document.addEventListener('visibilitychange',()=>{ if(document.visibilityState==='visible'){ syncFetch(); checkForUpdate(); } });
+setInterval(()=>{ if(document.visibilityState==='visible') refreshAll(); }, 60000);
+document.addEventListener('visibilitychange',()=>{ if(document.visibilityState==='visible') refreshAll(); });
 
 /* ---- Add to Home Screen ---- */
 (function(){

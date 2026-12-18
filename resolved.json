@@ -15,6 +15,11 @@
       "match": "Mayday",
       "mid": "f0585",
       "title": "Mayday"
+    },
+    {
+      "match": "Loki Season 1",
+      "mid": "f0586",
+      "title": "Loki: Season 1"
     }
   ]
 }

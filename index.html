@@ -184,7 +184,7 @@
   .modal.open{display:flex}
   .mbox{background:var(--panel-2);border:1px solid var(--line);border-radius:10px;width:100%;max-width:380px;overflow:hidden;display:flex;flex-direction:column;max-height:90vh;max-height:calc(100dvh - 32px)}
   .mhead{padding:14px 16px;font-size:15px;font-weight:600;border-bottom:1px solid var(--line);flex:0 0 auto}
-  .mbody{padding:16px;overflow-y:auto;-webkit-overflow-scrolling:touch;flex:1 1 auto;min-height:0}
+  .mbody{padding:16px;overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;scroll-behavior:smooth;flex:1 1 auto;min-height:0}
   .mtitle{font-size:14px;font-weight:600;color:var(--accent);margin-bottom:12px}
   .mnote{font-size:13px;color:var(--ink-dim);margin:0;line-height:1.5}
   .wgrid{display:grid;grid-template-columns:1fr 1fr;grid-template-rows:repeat(3,auto);grid-auto-flow:column;gap:8px}
@@ -362,7 +362,7 @@ const CONFIG={
   endpoint:'https://script.google.com/macros/s/AKfycbzTZmGAycDYMqVNcN4wuxIAHGtkp291aFdEgXB8E5XouKZerGMQnroJV7fcv-2cSg-h/exec',
   watchers:['Keith','Leigh Ann','Iain','Dad','Mum','Guest']
 };
-const BUILD='2026.12.21-2225';   // bump this AND version.json together on every deploy
+const BUILD='2026.12.21-2230';   // bump this AND version.json together on every deploy
 const OWNERLESS=new Set(['Stream','Theater']);
 async function checkForUpdate(){
   try{const r=await fetch('version.json?t='+Date.now(),{cache:'no-store'}); const j=await r.json();

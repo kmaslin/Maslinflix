@@ -180,9 +180,9 @@
   .act[data-act="lend"]{color:#e0894b;border-color:rgba(224,137,75,.45)}
   .act[data-act="watchlist"]{border-color:rgba(224,182,75,.45)}
   /* modal */
-  .modal{display:none;position:fixed;inset:0;background:rgba(0,0,0,.6);z-index:100;align-items:center;justify-content:center;padding:16px}
+  .modal{display:none;position:fixed;top:0;left:0;right:0;height:var(--vph,100dvh);background:rgba(0,0,0,.6);z-index:100;align-items:center;justify-content:center;padding:16px}
   .modal.open{display:flex}
-  .mbox{background:var(--panel-2);border:1px solid var(--line);border-radius:10px;width:100%;max-width:380px;overflow:hidden;display:flex;flex-direction:column;max-height:90vh;max-height:calc(100dvh - 32px)}
+  .mbox{background:var(--panel-2);border:1px solid var(--line);border-radius:10px;width:100%;max-width:380px;overflow:hidden;display:flex;flex-direction:column;max-height:90vh;max-height:calc(var(--vph,100dvh) - 32px)}
   .mhead{padding:14px 16px;font-size:15px;font-weight:600;border-bottom:1px solid var(--line);flex:0 0 auto}
   .mbody{padding:16px;overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;scroll-behavior:smooth;flex:1 1 auto;min-height:0}
   .mtitle{font-size:14px;font-weight:600;color:var(--accent);margin-bottom:12px}
@@ -213,7 +213,7 @@
   .pendhd{font-size:11px;text-transform:uppercase;letter-spacing:.06em;color:var(--ink-faint);margin-bottom:6px}
   .pendrow{font-size:13px;padding:3px 0;color:var(--ink-dim)}
   .pendmeta{color:var(--ink-faint);font-size:11px;margin-left:4px}
-  .mfoot{display:flex;gap:8px;justify-content:flex-end;padding:12px 16px;border-top:1px solid var(--line);flex:0 0 auto}
+  .mfoot{display:flex;gap:8px;justify-content:flex-end;padding:12px 16px calc(12px + env(safe-area-inset-bottom,0px));border-top:1px solid var(--line);flex:0 0 auto}
   .mbtn{padding:8px 16px;border-radius:6px;border:1px solid var(--line);background:var(--bg);color:var(--ink);font-family:var(--sans);font-size:13px;cursor:pointer}
   .mbtn.ok{background:var(--accent);border-color:var(--accent);color:#1a1a1a;font-weight:600}
   .mbtn:hover{opacity:.9}
@@ -362,7 +362,12 @@ const CONFIG={
   endpoint:'https://script.google.com/macros/s/AKfycbzTZmGAycDYMqVNcN4wuxIAHGtkp291aFdEgXB8E5XouKZerGMQnroJV7fcv-2cSg-h/exec',
   watchers:['Keith','Leigh Ann','Iain','Dad','Mum','Guest']
 };
-const BUILD='2026.12.21-2230';   // bump this AND version.json together on every deploy
+const BUILD='2026.12.21-2235';   // bump this AND version.json together on every deploy
+// Track the ACTUAL visible height (Safari's toolbars shrink it below 100vh/100dvh),
+// so centered dialogs always fit and their footer never slips under the browser bar.
+(function(){var sv=function(){document.documentElement.style.setProperty('--vph',(window.visualViewport?window.visualViewport.height:window.innerHeight)+'px');};
+ sv(); window.addEventListener('resize',sv); window.addEventListener('orientationchange',sv);
+ if(window.visualViewport){window.visualViewport.addEventListener('resize',sv);}})();
 const OWNERLESS=new Set(['Stream','Theater']);
 async function checkForUpdate(){
   try{const r=await fetch('version.json?t='+Date.now(),{cache:'no-store'}); const j=await r.json();

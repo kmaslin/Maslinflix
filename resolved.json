@@ -25,6 +25,11 @@
       "match": "Thunderbolts the new avengers",
       "mid": "f0588",
       "title": "Thunderbolts*"
+    },
+    {
+      "match": "Shrek",
+      "mid": "f0589",
+      "title": "Shrek"
     }
   ]
 }

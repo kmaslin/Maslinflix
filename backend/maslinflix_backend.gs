@@ -1,14 +1,14 @@
 // ============================================================
-// MASLINFLIX+ BACKEND · v10 · 2026-12-22 12:30 CT
-// Instant movie cataloging via Gemini: a newly added movie is
-// identified + filled in (cast, summary, director, genre — NO
-// critic scores) and written to an "Additions" tab immediately;
-// the nightly Claude sweep folds those into the HTML catalog,
-// web-searches the real scores, and QAs the write-ups.
+// MASLINFLIX+ BACKEND · v11 · 2026-12-22 13:05 CT
+// Gemini movie ID now uses LIVE Google Search grounding (+ today's
+// date) so "the new Dune" resolves to the current release, not an
+// older one from Gemini's training; falls back to memory, then to
+// the nightly sweep if it still can't be sure. (v10: instant Gemini
+// cataloging into an "Additions" tab, scores left for the sweep.)
 // Needs Script Property GEMINI_KEY (free key from aistudio.google.com);
 // without it, new movies just fall back to the nightly sweep.
 // ============================================================
-var SCRIPT_VERSION = 'v10 · 2026-12-22 12:30';
+var SCRIPT_VERSION = 'v11 · 2026-12-22 13:05';
 
 /************************************************************************
  * Maslinflix+ — Watch & Lending log backend (Google Apps Script)
@@ -473,18 +473,26 @@ var GEMINI_MODELS = ['gemini-3.5-flash-lite', 'gemini-3.1-flash-lite', 'gemini-3
 var THINK = { 'gemini-3.6-flash': 'minimal', 'gemini-3-flash-preview': 'minimal' };
 function geminiKey_() { return PropertiesService.getScriptProperties().getProperty('GEMINI_KEY'); }
 
-function gemini_(parts) {
+// opts.grounded = true adds the Google Search tool (live web search) so the model
+// can identify current/recent releases instead of answering from stale training.
+// Structured-JSON output can't be forced alongside search, so we parse JSON out of
+// the text. A model that rejects the tool (400) just falls through to the next one.
+function gemini_(parts, opts) {
+  opts = opts || {};
   var key = geminiKey_(); if (!key) throw new Error('no Gemini key');
   var props = PropertiesService.getScriptProperties();
   var models = [props.getProperty('GEMINI_MODEL')].concat(GEMINI_MODELS).filter(Boolean), last = '';
   for (var i = 0; i < models.length; i++) {
     var r, code, txt;
     for (var low = 1; low >= 0; low--) {
-      var cfg = { temperature: 0, responseMimeType: 'application/json' };
+      var cfg = { temperature: 0 };
+      if (!opts.grounded) cfg.responseMimeType = 'application/json';   // JSON mode can't combine with search
       if (low) cfg.thinkingConfig = { thinkingLevel: THINK[models[i]] || 'low' };
+      var payload = { contents: [{ parts: parts }], generationConfig: cfg };
+      if (opts.grounded) payload.tools = [{ google_search: {} }];
       r = UrlFetchApp.fetch('https://generativelanguage.googleapis.com/v1beta/models/' + models[i] + ':generateContent', {
         method: 'post', contentType: 'application/json', headers: { 'x-goog-api-key': key }, muteHttpExceptions: true,
-        payload: JSON.stringify({ contents: [{ parts: parts }], generationConfig: cfg })
+        payload: JSON.stringify(payload)
       });
       code = r.getResponseCode(); txt = r.getContentText();
       if (!(low && code === 400 && /thinking/i.test(txt))) break;
@@ -492,32 +500,54 @@ function gemini_(parts) {
     if (code === 200) {
       var j = JSON.parse(txt), c = j.candidates && j.candidates[0], out = '';
       ((c && c.content && c.content.parts) || []).forEach(function (p) { if (p.text && !p.thought) out += p.text; });
-      out = out.replace(/^```(json)?|```$/g, '').trim();
-      return JSON.parse(out || '{}');
+      return parseJsonLoose_(out);
     }
     last = models[i] + ' ' + code + ': ' + txt.slice(0, 160);
-    if (code === 400 || code === 401 || code === 403) break;   // bad key/request: another model won't help
+    if (code === 401 || code === 403) break;   // auth problem: another model won't help (a 400 may just mean this model won't do search — try the next)
   }
   throw new Error('Gemini: ' + last);
 }
 
-// Identify a movie from a best-guess title and return full details EXCEPT scores
-// (Gemini guesses critic scores badly; the nightly sweep web-searches the real ones).
-function resolveMovie_(title, format) {
-  if (!geminiKey_()) return null;   // no key -> fall back to the review/nightly path
-  var parts = [{ text:
-    'You identify movies and TV series for a home movie collection. Given a person\'s best-guess title, identify the actual title. Reply with JSON only, exactly these keys:\n' +
+// Pull a JSON object out of model text whether it's bare, fenced, or wrapped in prose.
+function parseJsonLoose_(s) {
+  s = String(s || '').replace(/^```(json)?|```$/g, '').trim();
+  try { return JSON.parse(s || '{}'); } catch (e) {}
+  var a = s.indexOf('{'), b = s.lastIndexOf('}');
+  if (a >= 0 && b > a) { try { return JSON.parse(s.slice(a, b + 1)); } catch (e2) {} }
+  return {};
+}
+
+function moviePrompt_(title, format) {
+  var today = Utilities.formatDate(new Date(), Session.getScriptTimeZone(), 'yyyy-MM-dd');
+  return 'You identify movies and TV series for a home movie collection. Today is ' + today + '. ' +
+    'When the guess says "new", "latest" or "recent", or could refer to a recently released title, SEARCH to find the correct current film — "new" means newest as of today, NOT the newest in your training. Never substitute an older entry in a franchise for a newer one you are unsure about. ' +
+    'Given the person\'s best-guess title, reply with ONLY a JSON object (no other text), exactly these keys:\n' +
     '{"found":boolean,"title":string,"year":number|null,"genre":string,"rating":string,"director":string,"cast":string,"summary":string,"series":string}\n' +
-    'found=false if you cannot confidently identify a real, released film or series from the guess — never invent one.\n' +
-    'title = the correct canonical title. year = release year (start year for a series). ' +
+    'found=false if you cannot confidently identify the SPECIFIC real, released film or series the person means (including when a relative title like "the new X" stays ambiguous even after searching) — never guess.\n' +
+    'title = correct canonical title. year = release year (start year for a series). ' +
     'genre = ONE main genre word (Action, Sci-Fi, Comedy, Drama, Horror, Thriller, Animation/Family, War, Musical, Superhero, Documentary, TV Series). ' +
     'rating = US MPAA rating (G, PG, PG-13, R, NC-17) for a film, or a TV rating (e.g. TV-14) for a series; "" if genuinely unknown. ' +
-    'director = director name(s), or the creator for a series. cast = 3 to 4 main cast members, comma-separated. ' +
-    'summary = exactly ONE concise, neutral, encyclopedic sentence describing it (no spoilers, no marketing language). ' +
-    'series = if it belongs to a franchise, "<Franchise> #<N>" with its number in release order (e.g. "John Wick #3", "Toy Story #2"); otherwise "-". ' +
-    'Do NOT include any critic scores, percentages, Metascore, Rotten Tomatoes or audience numbers anywhere. ' +
-    'The person is logging a ' + (format || 'movie') + '. Best-guess title: "' + String(title) + '"' }];
-  try { var d = gemini_(parts); return (d && d.found) ? d : null; } catch (e) { return null; }
+    'director = director(s), or the creator for a series. cast = 3 to 4 main cast members, comma-separated. ' +
+    'summary = exactly ONE concise, neutral, encyclopedic sentence (no spoilers, no marketing language). ' +
+    'series = if part of a franchise, "<Franchise> #<N>" by release order (e.g. "Dune #3", "John Wick #4"); otherwise "-". ' +
+    'Do NOT include any critic scores, percentages, Metascore, Rotten Tomatoes or audience numbers. ' +
+    'The person is logging a ' + (format || 'movie') + '. Best-guess title: "' + String(title) + '"';
+}
+
+function tryResolve_(prompt, grounded) {
+  try { return gemini_([{ text: prompt }], { grounded: grounded }); } catch (e) { return null; }
+}
+
+// Identify a movie and return full details EXCEPT scores (the nightly sweep web-
+// searches the real scores). Tries live-search grounding first so recent releases
+// resolve correctly; falls back to memory; defers to the nightly sweep if unsure.
+function resolveMovie_(title, format) {
+  if (!geminiKey_()) return null;   // no key -> review/nightly path
+  var prompt = moviePrompt_(title, format);
+  var g = tryResolve_(prompt, true);                              // 1) grounded (live web search)
+  if (g && typeof g.found !== 'undefined') return g.found ? g : null;   // search answered -> trust it
+  var g2 = tryResolve_(prompt, false);                           // 2) grounding unavailable -> memory
+  return (g2 && g2.found) ? g2 : null;
 }
 
 // Resolve ONE Add-list row: resolved.json -> catalog match -> additions match ->
@@ -570,8 +600,10 @@ function resolveAddRow_(rowVals, rowIdx, addSh, ctx) {
   return { status: 'review' };
 }
 
-/** Run once from the editor after adding GEMINI_KEY: confirms the key works (look in the log). */
+/** Run once from the editor to check the key AND whether live-search grounding works
+ *  (look in the log). "recent" should resolve to the CURRENT newest Dune, not Part Two. */
 function testGemini() {
   Logger.log('Script ' + SCRIPT_VERSION);
-  Logger.log(JSON.stringify(resolveMovie_('the matrix', 'Stream')));
+  Logger.log('known:  ' + JSON.stringify(resolveMovie_('the matrix', 'Stream')));
+  Logger.log('recent: ' + JSON.stringify(resolveMovie_('the newest dune movie', 'Theater')));
 }

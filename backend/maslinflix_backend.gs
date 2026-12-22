@@ -1,15 +1,15 @@
 // ============================================================
-// MASLINFLIX+ BACKEND · v15 · 2026-12-22 15:25 CT
-// Safe instant-add: an add is only catalogued immediately when we're
-// SURE — either live Google Search actually ran (searchRan), or, with
-// no search, the typed title clearly matches a known film. A vague,
-// relative ("the new X") or mismatched guess now defers to the nightly
-// sweep instead of adding the wrong movie. Grounding is attempted on
-// the 3.x models (works if billing is on; 2.5 models are gone/404).
-// testGrounding() shows whether search fired. Keeps v13/v12/v11 fixes.
+// MASLINFLIX+ BACKEND · v16 · 2026-12-22 16:20 CT
+// Faster deferred-add pickup: after the nightly sweep writes resolved.json,
+// the backend now (1) reads resolved.json + the catalog from GitHub's raw
+// endpoint WITH a cache-buster so it's never stale, (2) auto-processes at
+// most once per 60s (was 15 min) so a swipe-to-refresh logs the watch and
+// clears the pending row within ~a minute, and (3) caches the catalog for
+// 120s (was 600s) so a just-swept movie is recognized sooner. Keeps v15
+// (safe instant-add), v13 (no future films), v12 (unwatch fix), v11 (grounding).
 // Needs Script Property GEMINI_KEY (free key from aistudio.google.com).
 // ============================================================
-var SCRIPT_VERSION = 'v15 · 2026-12-22 15:25';
+var SCRIPT_VERSION = 'v16 · 2026-12-22 16:20';
 
 /************************************************************************
  * Maslinflix+ — Watch & Lending log backend (Google Apps Script)
@@ -132,7 +132,7 @@ function doGet(e) {
 // trigger. Rate-limited to once per PROCESS_MIN_MS and lock-guarded so concurrent
 // opens don't double-run. processPending() itself bails cheaply when nothing is
 // pending, so an open with an empty queue costs almost nothing.
-var PROCESS_MIN_MS = 15 * 60 * 1000;   // at most once every 15 minutes
+var PROCESS_MIN_MS = 60 * 1000;   // at most once every 60s — a swipe-to-refresh picks up a deferred add within ~a minute
 function maybeProcess_() {
   var props = PropertiesService.getScriptProperties();
   var now = Date.now();
@@ -279,8 +279,12 @@ function doPost(e) {
  *   prompted. You can also click Run on backupWeekly once to test it.
  ************************************************************************/
 
-var VIEWER_URL    = 'https://kmaslin.github.io/Maslinflix/';
-var RESOLVED_URL  = 'https://kmaslin.github.io/Maslinflix/resolved.json';
+// Read from GitHub's RAW endpoint (reflects a push immediately, no Pages rebuild
+// wait) and add a cache-buster at each fetch so the backend never reads a stale
+// copy right after the nightly sweep pushes.
+var VIEWER_URL    = 'https://raw.githubusercontent.com/kmaslin/Maslinflix/main/index.html';
+var RESOLVED_URL  = 'https://raw.githubusercontent.com/kmaslin/Maslinflix/main/resolved.json';
+function cacheBust_(url) { return url + (url.indexOf('?') < 0 ? '?' : '&') + 'cb=' + Date.now(); }
 var BACKUP_FOLDER = 'Maslinflix Backups';
 var BACKUP_KEEP   = 8;
 
@@ -290,7 +294,7 @@ function backupWeekly() {
 }
 
 function refreshCatalogTab_() {
-  var html = UrlFetchApp.fetch(VIEWER_URL, { muteHttpExceptions: true }).getContentText();
+  var html = UrlFetchApp.fetch(cacheBust_(VIEWER_URL), { muteHttpExceptions: true }).getContentText();
   var m = html.match(/<script id="DATA"[^>]*>([\s\S]*?)<\/script>/);
   if (!m) return false;
   var data = JSON.parse(m[1]);
@@ -393,7 +397,7 @@ function normStrict_(t) {
 function loadCatalog_() {
   var map = {};
   try {
-    var html = UrlFetchApp.fetch(VIEWER_URL, { muteHttpExceptions: true }).getContentText();
+    var html = UrlFetchApp.fetch(cacheBust_(VIEWER_URL), { muteHttpExceptions: true }).getContentText();
     var m = html.match(/<script id="DATA"[^>]*>([\s\S]*?)<\/script>/);
     if (!m) return map;
     var data = JSON.parse(m[1]);
@@ -407,7 +411,7 @@ function loadCatalog_() {
 
 function loadResolved_() {
   try {
-    var t = UrlFetchApp.fetch(RESOLVED_URL, { muteHttpExceptions: true }).getContentText();
+    var t = UrlFetchApp.fetch(cacheBust_(RESOLVED_URL), { muteHttpExceptions: true }).getContentText();
     var j = JSON.parse(t); return (j && j.resolutions) || [];
   } catch (e) { return []; }
 }
@@ -432,14 +436,14 @@ function idNum_(x)  { var m = /^mv(\d+)$/.exec(String(x || '')); return m ? pars
 function pad4_(n)   { n = String(n); while (n.length < 4) n = '0' + n; return n; }
 
 // The embedded HTML catalog as {normTitle -> {mid,title}}, a MID set, and the
-// highest MID/ID numbers. Cached ~10 min so repeated adds stay fast.
+// highest MID/ID numbers. Cached ~2 min so repeated adds stay fast but a just-swept movie is seen soon.
 function catalogIndex_() {
   var cache = CacheService.getScriptCache(), hit = null;
   try { hit = cache && cache.get('catIdx'); } catch (e) {}
   if (hit) { try { return JSON.parse(hit); } catch (e) {} }
   var map = {}, mids = {}, maxMid = 0, maxId = 0;
   try {
-    var html = UrlFetchApp.fetch(VIEWER_URL, { muteHttpExceptions: true }).getContentText();
+    var html = UrlFetchApp.fetch(cacheBust_(VIEWER_URL), { muteHttpExceptions: true }).getContentText();
     var m = html.match(/<script id="DATA"[^>]*>([\s\S]*?)<\/script>/);
     if (m) {
       var data = JSON.parse(m[1]);
@@ -453,7 +457,7 @@ function catalogIndex_() {
     }
   } catch (e) {}
   var res = { map: map, mids: mids, maxMid: maxMid, maxId: maxId };
-  try { if (cache) cache.put('catIdx', JSON.stringify(res), 600); } catch (e) {}
+  try { if (cache) cache.put('catIdx', JSON.stringify(res), 120); } catch (e) {}
   return res;
 }
 

@@ -40,6 +40,11 @@
       "match": "We saw the avengers movie with the new avengers in it.",
       "mid": "f0588",
       "title": "Thunderbolts*"
+    },
+    {
+      "match": "Man with the red bag",
+      "mid": "f0591",
+      "title": "The Man with the Bag"
     }
   ]
 }

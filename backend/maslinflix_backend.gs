@@ -1,14 +1,16 @@
 // ============================================================
-// MASLINFLIX+ BACKEND · v13 · 2026-12-22 14:30 CT
-// Fix: never instant-catalog an UNRELEASED / future film — a title
-// whose release is after today (or flagged not-yet-released) now
-// falls to review instead of being added as watched/owned.
-// Includes v12 (unwatch date-normalize so the x actually deletes a
-// stuck watch) and v11 (Gemini live Google Search grounding).
+// MASLINFLIX+ BACKEND · v14 · 2026-12-22 15:00 CT
+// Fix: web-search grounding now actually RUNS on a free key. Google
+// blocks Search grounding on the free tier for Gemini 3.x models, so
+// the grounded identify call now uses Gemini 2.5 Flash-Lite (free
+// grounding, no billing); the 3.x models still do the non-grounded
+// work. New testGrounding() logs the raw result so we can confirm
+// search really fired. Keeps v13 (no future films), v12 (unwatch
+// date fix), v11 (grounding).
 // Needs Script Property GEMINI_KEY (free key from aistudio.google.com);
 // without it, new movies just fall back to the nightly sweep.
 // ============================================================
-var SCRIPT_VERSION = 'v13 · 2026-12-22 14:30';
+var SCRIPT_VERSION = 'v14 · 2026-12-22 15:00';
 
 /************************************************************************
  * Maslinflix+ — Watch & Lending log backend (Google Apps Script)
@@ -483,6 +485,12 @@ function makeCtx_() {
 
 // ---- Gemini (same approach as the Maslin Garage photo reader) ----
 var GEMINI_MODELS = ['gemini-3.5-flash-lite', 'gemini-3.1-flash-lite', 'gemini-3.6-flash'];
+// Google does NOT allow Google Search grounding on the FREE tier for Gemini 3.x
+// models, but DOES allow it (free, no billing) on Gemini 2.5 Flash-Lite / Flash.
+// So grounded identify calls use these models; everything else uses GEMINI_MODELS.
+// Override with a GROUNDING_MODEL Script Property if you ever enable billing and
+// want a 3.x model to do the search instead.
+var GROUNDING_MODELS = ['gemini-2.5-flash-lite', 'gemini-2.5-flash'];
 var THINK = { 'gemini-3.6-flash': 'minimal', 'gemini-3-flash-preview': 'minimal' };
 function geminiKey_() { return PropertiesService.getScriptProperties().getProperty('GEMINI_KEY'); }
 
@@ -494,11 +502,14 @@ function gemini_(parts, opts) {
   opts = opts || {};
   var key = geminiKey_(); if (!key) throw new Error('no Gemini key');
   var props = PropertiesService.getScriptProperties();
-  var models = [props.getProperty('GEMINI_MODEL')].concat(GEMINI_MODELS).filter(Boolean), last = '';
+  var models = opts.grounded
+    ? [props.getProperty('GROUNDING_MODEL')].concat(GROUNDING_MODELS).filter(Boolean)   // free-tier search works on 2.5
+    : [props.getProperty('GEMINI_MODEL')].concat(GEMINI_MODELS).filter(Boolean);
+  var last = '';
   for (var i = 0; i < models.length; i++) {
     var r, code, txt;
     for (var low = 1; low >= 0; low--) {
-      var cfg = { temperature: 0 };
+      var cfg = { temperature: opts.grounded ? 1 : 0 };   // Google recommends temp 1.0 when grounding
       if (!opts.grounded) cfg.responseMimeType = 'application/json';   // JSON mode can't combine with search
       if (low) cfg.thinkingConfig = { thinkingLevel: THINK[models[i]] || 'low' };
       var payload = { contents: [{ parts: parts }], generationConfig: cfg };
@@ -634,4 +645,32 @@ function testGemini() {
   Logger.log('known:    ' + JSON.stringify(resolveMovie_('the matrix', 'Stream')));
   Logger.log('recent:   ' + JSON.stringify(resolveMovie_('the newest dune movie', 'Theater')));
   Logger.log('unreleased(should be null): ' + JSON.stringify(resolveMovie_('the next avatar movie', 'Theater')));
+}
+
+/** Diagnostic: proves whether Google Search grounding actually RAN. For each
+ *  grounding model it logs the HTTP status and whether the reply carried
+ *  groundingMetadata / webSearchQueries (present = search really fired). If every
+ *  model shows a non-200 (e.g. 429 / "not available on free tier"), the key can't
+ *  ground on that model and recent-movie IDs will fall back to memory. */
+function testGrounding() {
+  Logger.log('Script ' + SCRIPT_VERSION);
+  var key = geminiKey_(); if (!key) { Logger.log('NO GEMINI_KEY set'); return; }
+  var props = PropertiesService.getScriptProperties();
+  var models = [props.getProperty('GROUNDING_MODEL')].concat(GROUNDING_MODELS).filter(Boolean);
+  var payload = {
+    contents: [{ parts: [{ text: 'Use Google Search. What movie released in December 2026 stars Arnold Schwarzenegger as Santa Claus? Reply with just the title.' }] }],
+    tools: [{ google_search: {} }], generationConfig: { temperature: 1 }
+  };
+  models.forEach(function (m) {
+    var r = UrlFetchApp.fetch('https://generativelanguage.googleapis.com/v1beta/models/' + m + ':generateContent', {
+      method: 'post', contentType: 'application/json', headers: { 'x-goog-api-key': key }, muteHttpExceptions: true,
+      payload: JSON.stringify(payload)
+    });
+    var code = r.getResponseCode(), txt = r.getContentText();
+    if (code !== 200) { Logger.log(m + ' -> HTTP ' + code + ': ' + txt.slice(0, 220)); return; }
+    var j = JSON.parse(txt), c = (j.candidates || [])[0] || {}, out = '';
+    ((c.content && c.content.parts) || []).forEach(function (p) { if (p.text && !p.thought) out += p.text; });
+    var gm = c.groundingMetadata || {}, q = gm.webSearchQueries || [];
+    Logger.log(m + ' -> HTTP 200 | searchRan=' + (q.length > 0) + ' | queries=' + JSON.stringify(q) + ' | answer=' + out.trim().slice(0, 120));
+  });
 }

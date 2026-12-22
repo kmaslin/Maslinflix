@@ -1,16 +1,15 @@
 // ============================================================
-// MASLINFLIX+ BACKEND · v14 · 2026-12-22 15:00 CT
-// Fix: web-search grounding now actually RUNS on a free key. Google
-// blocks Search grounding on the free tier for Gemini 3.x models, so
-// the grounded identify call now uses Gemini 2.5 Flash-Lite (free
-// grounding, no billing); the 3.x models still do the non-grounded
-// work. New testGrounding() logs the raw result so we can confirm
-// search really fired. Keeps v13 (no future films), v12 (unwatch
-// date fix), v11 (grounding).
-// Needs Script Property GEMINI_KEY (free key from aistudio.google.com);
-// without it, new movies just fall back to the nightly sweep.
+// MASLINFLIX+ BACKEND · v15 · 2026-12-22 15:25 CT
+// Safe instant-add: an add is only catalogued immediately when we're
+// SURE — either live Google Search actually ran (searchRan), or, with
+// no search, the typed title clearly matches a known film. A vague,
+// relative ("the new X") or mismatched guess now defers to the nightly
+// sweep instead of adding the wrong movie. Grounding is attempted on
+// the 3.x models (works if billing is on; 2.5 models are gone/404).
+// testGrounding() shows whether search fired. Keeps v13/v12/v11 fixes.
+// Needs Script Property GEMINI_KEY (free key from aistudio.google.com).
 // ============================================================
-var SCRIPT_VERSION = 'v14 · 2026-12-22 15:00';
+var SCRIPT_VERSION = 'v15 · 2026-12-22 15:25';
 
 /************************************************************************
  * Maslinflix+ — Watch & Lending log backend (Google Apps Script)
@@ -485,12 +484,13 @@ function makeCtx_() {
 
 // ---- Gemini (same approach as the Maslin Garage photo reader) ----
 var GEMINI_MODELS = ['gemini-3.5-flash-lite', 'gemini-3.1-flash-lite', 'gemini-3.6-flash'];
-// Google does NOT allow Google Search grounding on the FREE tier for Gemini 3.x
-// models, but DOES allow it (free, no billing) on Gemini 2.5 Flash-Lite / Flash.
-// So grounded identify calls use these models; everything else uses GEMINI_MODELS.
-// Override with a GROUNDING_MODEL Script Property if you ever enable billing and
-// want a 3.x model to do the search instead.
-var GROUNDING_MODELS = ['gemini-2.5-flash-lite', 'gemini-2.5-flash'];
+// Models used for the grounded (live Google Search) identify call. Google blocks
+// Search grounding on the FREE tier for these 3.x models, so on a free key the
+// grounded call fails (429) and we fall back to the conservative memory match;
+// enabling billing on the key's Google Cloud project turns grounding on with a
+// large free monthly allowance. (The old 2.5 models are gone — they 404 now.)
+// Override with a GROUNDING_MODEL Script Property if you want a specific model.
+var GROUNDING_MODELS = ['gemini-3.5-flash-lite', 'gemini-3.6-flash'];
 var THINK = { 'gemini-3.6-flash': 'minimal', 'gemini-3-flash-preview': 'minimal' };
 function geminiKey_() { return PropertiesService.getScriptProperties().getProperty('GEMINI_KEY'); }
 
@@ -503,7 +503,7 @@ function gemini_(parts, opts) {
   var key = geminiKey_(); if (!key) throw new Error('no Gemini key');
   var props = PropertiesService.getScriptProperties();
   var models = opts.grounded
-    ? [props.getProperty('GROUNDING_MODEL')].concat(GROUNDING_MODELS).filter(Boolean)   // free-tier search works on 2.5
+    ? [props.getProperty('GROUNDING_MODEL')].concat(GROUNDING_MODELS).filter(Boolean)
     : [props.getProperty('GEMINI_MODEL')].concat(GEMINI_MODELS).filter(Boolean);
   var last = '';
   for (var i = 0; i < models.length; i++) {
@@ -522,12 +522,13 @@ function gemini_(parts, opts) {
       if (!(low && code === 400 && /thinking/i.test(txt))) break;
     }
     if (code === 200) {
-      var j = JSON.parse(txt), c = j.candidates && j.candidates[0], out = '';
-      ((c && c.content && c.content.parts) || []).forEach(function (p) { if (p.text && !p.thought) out += p.text; });
-      return parseJsonLoose_(out);
+      var j = JSON.parse(txt), c = (j.candidates && j.candidates[0]) || {}, out = '';
+      ((c.content && c.content.parts) || []).forEach(function (p) { if (p.text && !p.thought) out += p.text; });
+      var q = (c.groundingMetadata && c.groundingMetadata.webSearchQueries) || [];
+      return { data: parseJsonLoose_(out), searchRan: q.length > 0 };   // searchRan = live web search actually fired
     }
     last = models[i] + ' ' + code + ': ' + txt.slice(0, 160);
-    if (code === 401 || code === 403) break;   // auth problem: another model won't help (a 400 may just mean this model won't do search — try the next)
+    if (code === 401 || code === 403 || code === 429) break;   // auth/quota/tier: another model won't help (429 = free tier blocks grounding)
   }
   throw new Error('Gemini: ' + last);
 }
@@ -564,15 +565,43 @@ function tryResolve_(prompt, grounded) {
 }
 
 // Identify a movie and return full details EXCEPT scores (the nightly sweep web-
-// searches the real scores). Tries live-search grounding first so recent releases
-// resolve correctly; falls back to memory; defers to the nightly sweep if unsure.
+// searches the real scores). We only instant-catalog when we're SURE:
+//   1) live Google Search actually ran -> trust the result (subject to release guard);
+//   2) otherwise (memory only) -> accept ONLY if the typed title clearly matches the
+//      film returned. A vague/relative/mismatched guess returns null so the row
+//      defers to the nightly sweep (which has real web search) instead of adding
+//      the wrong movie.
 function resolveMovie_(title, format) {
   if (!geminiKey_()) return null;   // no key -> review/nightly path
   var prompt = moviePrompt_(title, format);
+
   var g = tryResolve_(prompt, true);                              // 1) grounded (live web search)
-  if (g && typeof g.found !== 'undefined') return acceptMovie_(g);   // search answered -> trust it (subject to release guard)
-  var g2 = tryResolve_(prompt, false);                           // 2) grounding unavailable -> memory
-  return (g2 && typeof g2.found !== 'undefined') ? acceptMovie_(g2) : null;
+  if (g && g.searchRan && g.data && typeof g.data.found !== 'undefined') return acceptMovie_(g.data);
+
+  var g2 = tryResolve_(prompt, false);                           // 2) no live search -> conservative memory match
+  var d2 = g2 && g2.data;
+  if (d2 && d2.found && titleMatches_(title, d2.title)) return acceptMovie_(d2);
+  return null;                                                   // not sure -> nightly sweep
+}
+
+// Significant words of a title: lowercase, punctuation-stripped, with filler and
+// relative words removed so "the new X movie" compares on its real words only.
+function sigTokens_(s) {
+  var STOP = { the:1, a:1, an:1, of:1, and:1, movie:1, film:1, new:1, newest:1, latest:1, recent:1, part:1, chapter:1, vol:1, volume:1 };
+  return String(s || '').toLowerCase().replace(/[^a-z0-9 ]+/g, ' ').split(/\s+/)
+    .filter(function (w) { return w && !STOP[w]; });
+}
+
+// True only when the user's typed title clearly names the film the model returned,
+// so memory-only guesses (no live search) can't instant-add the wrong movie. Needs
+// most of BOTH sides' significant words to overlap; vague inputs ("the new dune
+// movie" vs "Dune: Part Two") and mismatches ("red bag" vs "Sabotage") fail this.
+function titleMatches_(input, title) {
+  var A = sigTokens_(input), B = sigTokens_(title);
+  if (!A.length || !B.length) return false;
+  var setB = {}; B.forEach(function (w) { setB[w] = 1; });
+  var common = A.filter(function (w) { return setB[w]; }).length;
+  return common >= Math.ceil(A.length * 0.6) && common >= Math.ceil(B.length * 0.6);
 }
 
 // Gate a Gemini result before we instant-catalog it. Returns the movie only if

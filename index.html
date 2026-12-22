@@ -331,6 +331,12 @@ const C={series:ci('Series'),title:ci('Movie Title'),year:ci('Year'),genre:ci('G
   meta:ci('Metascore'),rt:ci('RT Tomatometer'),audience:ci('Audience Score'),owner:ci('Owner'),type:ci('Type'),summ:ci('Brief Summary'),loc:ci('Location'),id:ci('ID'),mid:ci('MID')};
 // The 20 most-recently-added catalog entries, by disc ID (mv#### increments as movies are added).
 const RECENT_ADDS=(function(){const ids=DATA.rows.map(r=>r[C.id]).filter(x=>/^mv\d+$/.test(x)).sort((a,b)=>parseInt(b.slice(2),10)-parseInt(a.slice(2),10)); return new Set(ids.slice(0,20));})();
+// Gemini-catalogued movies (not yet folded into the embedded catalog) arrive from the
+// backend as 'additions' and get merged into the live catalog, deduped by disc ID.
+let MERGED_IDS=new Set(DATA.rows.map(r=>r[C.id]));
+function recomputeRecent(){const ids=DATA.rows.map(r=>r[C.id]).filter(x=>/^mv\d+$/.test(x)).sort((a,b)=>parseInt(b.slice(2),10)-parseInt(a.slice(2),10)); RECENT_ADDS.clear(); ids.slice(0,20).forEach(x=>RECENT_ADDS.add(x));}
+function mergeAdditions(adds){if(!Array.isArray(adds)||!adds.length)return false; let changed=false; adds.forEach(row=>{const id=row&&row[C.id]; if(id&&!MERGED_IDS.has(id)){DATA.rows.push(row); MERGED_IDS.add(id); changed=true;}}); if(changed)recomputeRecent(); return changed;}
+function updateFoot(){const f=document.getElementById('appfoot'); if(f)f.textContent='Maslinflix+ · v'+BUILD+(SYNC.on?' · backend '+(SYNC.script||'v? (older script)'):'');}
 const blank=v=>v===''||v===null||(typeof v==='string'&&!v.trim());
 const HD=new Set(['1080 Blu-ray','4K Ultra HD']);
 const isHD=r=>HD.has(r[C.type]);
@@ -362,7 +368,7 @@ const CONFIG={
   endpoint:'https://script.google.com/macros/s/AKfycbzTZmGAycDYMqVNcN4wuxIAHGtkp291aFdEgXB8E5XouKZerGMQnroJV7fcv-2cSg-h/exec',
   watchers:['Keith','Leigh Ann','Iain','Dad','Mum','Guest']
 };
-const BUILD='2026.12.22-0608';   // bump this AND version.json together on every deploy
+const BUILD='2026.12.22-1832';   // bump this AND version.json together on every deploy
 // Track the ACTUAL visible height (Safari's toolbars shrink it below 100vh/100dvh),
 // so centered dialogs always fit and their footer never slips under the browser bar.
 (function(){var sv=function(){document.documentElement.style.setProperty('--vph',(window.visualViewport?window.visualViewport.height:window.innerHeight)+'px');};
@@ -385,7 +391,7 @@ function refreshAll(){ syncFetch(); checkForUpdate(); }
 const PW_KEY='maslinflix.familyPassword';
 let FAMILY_PW=''; try{FAMILY_PW=localStorage.getItem(PW_KEY)||'';}catch(e){}
 let pwQueue=[];
-const SYNC={watched:{},loans:{},pending:[],watchlist:{},on:false,err:false,busy:false,locked:false};
+const SYNC={watched:{},loans:{},pending:[],watchlist:{},on:false,err:false,busy:false,locked:false,script:''};
 let _lastSig='';
 function syncSig(){return JSON.stringify([SYNC.watched,SYNC.loans,SYNC.pending,SYNC.watchlist]);}
 function today(){const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');}
@@ -415,7 +421,7 @@ async function syncFetch(){
     const u=CONFIG.endpoint+(CONFIG.endpoint.includes('?')?'&':'?')+'action=state&pass='+encodeURIComponent(FAMILY_PW);
     const res=await fetch(u,{method:'GET'});
     const j=await res.json();
-    if(j&&j.ok){SYNC.watched=j.watched||{}; SYNC.loans=j.loans||{}; SYNC.pending=j.pending||[]; SYNC.watchlist=j.watchlist||{}; SYNC.on=true; SYNC.err=false; SYNC.locked=false;}
+    if(j&&j.ok){SYNC.watched=j.watched||{}; SYNC.loans=j.loans||{}; SYNC.pending=j.pending||[]; SYNC.watchlist=j.watchlist||{}; SYNC.on=true; SYNC.err=false; SYNC.locked=false; if(j.script)SYNC.script=j.script; if(mergeAdditions(j.additions))_lastSig=''; updateFoot();}
     else if(j&&j.locked){SYNC.on=true; SYNC.locked=true; SYNC.busy=false; updateSyncDot(); showLogin(true); return;}
     else{SYNC.on=true; SYNC.err=true;}
   }catch(e){SYNC.on=true; SYNC.err=true;}
@@ -430,7 +436,7 @@ async function postAction(payload){
   try{
     const res=await fetch(CONFIG.endpoint,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify(payload)});
     const j=await res.json();
-    if(j&&j.ok){SYNC.watched=j.watched||{}; SYNC.loans=j.loans||{}; SYNC.pending=j.pending||[]; SYNC.watchlist=j.watchlist||{}; SYNC.err=false; SYNC.locked=false; SYNC.busy=false; _lastSig=syncSig(); updateSyncDot(); updateAddBtn(); return j;}
+    if(j&&j.ok){SYNC.watched=j.watched||{}; SYNC.loans=j.loans||{}; SYNC.pending=j.pending||[]; SYNC.watchlist=j.watchlist||{}; SYNC.err=false; SYNC.locked=false; SYNC.busy=false; if(j.script)SYNC.script=j.script; mergeAdditions(j.additions); _lastSig=syncSig(); updateSyncDot(); updateAddBtn(); updateFoot(); return j;}
     if(j&&j.locked){SYNC.busy=false; SYNC.locked=true; updateSyncDot(); pwQueue.push(payload); showLogin(true); return null;}
     SYNC.busy=false; SYNC.err=true; updateSyncDot(); showToast('Couldn’t save — tap Retry.',()=>{postAction(payload).then(r=>{if(r)render();});}); return null;
   }catch(e){SYNC.busy=false; SYNC.err=true; updateSyncDot(); showToast('Couldn’t save — check your connection.',()=>{postAction(payload).then(r=>{if(r)render();});}); return null;}
@@ -577,10 +583,19 @@ function openAdd(){
     '<div class="addwatchhd">Date watched</div><input type="date" id="addWatchDate" class="minput mdate" value="'+today()+'" max="'+today()+'">'+
     '<div class="addwatchhd">Haven’t seen it? Add to watchlist for:</div><div class="wgrid" id="addWlGrid">'+wlBoxes+'</div>'+pend;
   const doAdd=async(title,format,owner,note,who,wl,wdate)=>{
-    await postAction({action:'add',title:title,format:format,owner:owner,note:note,date:today(),watchedWho:who,watchedDate:who.length?(wdate||today()):'',watchlistWho:wl});
+    const j=await postAction({action:'add',title:title,format:format,owner:owner,note:note,date:today(),watchedWho:who,watchedDate:who.length?(wdate||today()):'',watchlistWho:wl});
+    if(!j)return;   // postAction already showed a retry toast
     const watchedMsg=who.length?' Marked watched by '+esc(who.join(', '))+'.':'';
     const wlMsg=(wl&&wl.length)?' Added to watchlist for '+esc(wl.join(', '))+'.':'';
-    showModal('Added to list','<p class="mnote">“'+esc(title)+'” is on your add list.'+watchedMsg+wlMsg+' It’ll be filled in with full details and appear after the next update.</p>','OK',closeModal);
+    const info=j.added||{}; let head='Added to list', body;
+    if(info.catalogued){render(); head='Added & catalogued';
+      body='“'+esc(info.catalogued.title)+'” is now in your collection.'+watchedMsg+wlMsg+(info.catalogued.isNew?' Critic scores fill in overnight.':'');
+    }else if(info.status==='review'){
+      body='“'+esc(title)+'” is on your add list. I couldn’t auto-identify it, so it’s flagged for a closer look and will be sorted out shortly.'+watchedMsg+wlMsg;
+    }else{
+      body='“'+esc(title)+'” is on your add list.'+watchedMsg+wlMsg+' It’ll be filled in and appear shortly.';
+    }
+    showModal(head,'<p class="mnote">'+body+'</p>','OK',closeModal);
   };
   showModal('Add a movie',inner,'Add to list',()=>{
     const title=(document.getElementById('addTitle').value||'').trim(); if(!title)return;

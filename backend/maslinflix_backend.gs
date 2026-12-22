@@ -1,14 +1,15 @@
 // ============================================================
-// MASLINFLIX+ BACKEND · v11 · 2026-12-22 13:05 CT
-// Gemini movie ID now uses LIVE Google Search grounding (+ today's
-// date) so "the new Dune" resolves to the current release, not an
-// older one from Gemini's training; falls back to memory, then to
-// the nightly sweep if it still can't be sure. (v10: instant Gemini
-// cataloging into an "Additions" tab, scores left for the sweep.)
+// MASLINFLIX+ BACKEND · v12 · 2026-12-22 14:20 CT
+// Fix: "unwatch" (the x in the Watched dialog) now normalizes the
+// stored date the same way the viewer does, so a watch whose cell is
+// a Date object or a non-ISO string is actually matched and deleted
+// instead of resyncing back; also removes an empty-date watch, and
+// defaults a blank watch date to today so none are created.
+// (v11: Gemini movie ID uses live Google Search grounding.)
 // Needs Script Property GEMINI_KEY (free key from aistudio.google.com);
 // without it, new movies just fall back to the nightly sweep.
 // ============================================================
-var SCRIPT_VERSION = 'v11 · 2026-12-22 13:05';
+var SCRIPT_VERSION = 'v12 · 2026-12-22 14:20';
 
 /************************************************************************
  * Maslinflix+ — Watch & Lending log backend (Google Apps Script)
@@ -103,6 +104,18 @@ function ymd_(v) {
   return String(v || '');
 }
 
+// Normalize any stored date cell to a 'YYYY-MM-DD' string the SAME way the
+// viewer's toISO() does, so date comparisons line up: a Date object, an ISO
+// string, or a non-ISO string (e.g. "12/20/2026") all collapse to ISO. Used
+// by 'unwatch' so the viewer's x-to-remove actually matches the stored row.
+function isoDate_(v) {
+  if (v instanceof Date) return Utilities.formatDate(v, Session.getScriptTimeZone(), 'yyyy-MM-dd');
+  var s = String(v || '').trim(); if (!s) return '';
+  var m = /^(\d{4})-(\d{2})-(\d{2})/.exec(s); if (m) return m[1] + '-' + m[2] + '-' + m[3];
+  var d = new Date(s); if (!isNaN(d)) return Utilities.formatDate(d, Session.getScriptTimeZone(), 'yyyy-MM-dd');
+  return s;
+}
+
 /* ---- READ: current state ---- */
 function doGet(e) {
   // Reads now require the family password too (the app gates behind a login screen).
@@ -184,7 +197,8 @@ function doPost(e) {
 
   if (action === 'watch') {
     var who = Array.isArray(body.who) ? body.who.join(', ') : String(body.who || '');
-    watchSheet_().appendRow([now, String(body.mid || ''), String(body.title || ''), String(body.date || ''), who, String(body.format || '')]);
+    var wdt = String(body.date || '') || ymd_(new Date());   // never store a blank date
+    watchSheet_().appendRow([now, String(body.mid || ''), String(body.title || ''), wdt, who, String(body.format || '')]);
   } else if (action === 'lend') {
     loanSheet_().appendRow([now, String(body.id || ''), String(body.title || ''), String(body.borrower || ''), String(body.date || ''), '']);
   } else if (action === 'return') {
@@ -231,11 +245,11 @@ function doPost(e) {
     // Remove a logged watch: deletes every Watched row matching this MID and
     // this date (body.date, a 'YYYY-MM-DD' string). Used by the "remove" (x)
     // control in the viewer's Watched dialog to undo a mistaken watch.
-    var uwMid = String(body.mid || ''), uwDate = String(body.date || '');
-    if (uwMid && uwDate) {
+    var uwMid = String(body.mid || ''), uwDate = isoDate_(body.date);
+    if (uwMid) {   // match on normalized date (incl. both blank) so Date-objects / odd strings still delete
       var uwsh = watchSheet_(), uwv = uwsh.getDataRange().getValues();
       for (var u = uwv.length - 1; u >= 1; u--) {
-        if (String(uwv[u][1]) === uwMid && ymd_(uwv[u][3]) === uwDate) { uwsh.deleteRow(u + 1); }
+        if (String(uwv[u][1]) === uwMid && isoDate_(uwv[u][3]) === uwDate) { uwsh.deleteRow(u + 1); }
       }
     }
   } else {

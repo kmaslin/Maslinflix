@@ -30,6 +30,16 @@
       "match": "Shrek",
       "mid": "f0589",
       "title": "Shrek"
+    },
+    {
+      "match": "Avengers doomsday",
+      "mid": "f0590",
+      "title": "Avengers: Doomsday"
+    },
+    {
+      "match": "We saw the avengers movie with the new avengers in it.",
+      "mid": "f0588",
+      "title": "Thunderbolts*"
     }
   ]
 }

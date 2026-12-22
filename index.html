@@ -368,7 +368,7 @@ const CONFIG={
   endpoint:'https://script.google.com/macros/s/AKfycbzTZmGAycDYMqVNcN4wuxIAHGtkp291aFdEgXB8E5XouKZerGMQnroJV7fcv-2cSg-h/exec',
   watchers:['Keith','Leigh Ann','Iain','Dad','Mum','Guest']
 };
-const BUILD='2026.12.22-1832';   // bump this AND version.json together on every deploy
+const BUILD='2026.12.22-1854';   // bump this AND version.json together on every deploy
 // Track the ACTUAL visible height (Safari's toolbars shrink it below 100vh/100dvh),
 // so centered dialogs always fit and their footer never slips under the browser bar.
 (function(){var sv=function(){document.documentElement.style.setProperty('--vph',(window.visualViewport?window.visualViewport.height:window.innerHeight)+'px');};
@@ -413,6 +413,12 @@ function watchInfo(r){return WIDX[midOf(r)]||null;}
 function watchByDate(w){const byDate={}; Object.entries(w.persons).forEach(([p,iso])=>{(byDate[iso]=byDate[iso]||[]).push(p);});
   const WO=CONFIG.watchers; Object.values(byDate).forEach(a=>a.sort((x,y)=>{const ix=WO.indexOf(x),iy=WO.indexOf(y);return (ix<0?99:ix)-(iy<0?99:iy)||x.localeCompare(y);}));
   return Object.keys(byDate).sort().reverse().map(iso=>[iso,byDate[iso]]);}
+// All watch events grouped by date straight from the raw log, so a watch with NO
+// watcher tagged still shows up (and stays removable). Names may be an empty list.
+function watchDates(mk){const evs=SYNC.watched[mk]||[]; const byDate={};
+  evs.forEach(ev=>{const iso=toISO(ev.date); if(!iso)return; const set=byDate[iso]=byDate[iso]||new Set(); (ev.who||[]).forEach(p=>{p=String(p).trim(); if(p)set.add(p);});});
+  const WO=CONFIG.watchers;
+  return Object.keys(byDate).sort().reverse().map(iso=>{const names=[...byDate[iso]].sort((x,y)=>{const ix=WO.indexOf(x),iy=WO.indexOf(y);return (ix<0?99:ix)-(iy<0?99:iy)||x.localeCompare(y);}); return [iso,names];});}
 function rowById(id){return DATA.rows.find(r=>r[C.id]===id);}
 async function syncFetch(){
   if(!CONFIG.endpoint){SYNC.on=false; updateSyncDot(); return;}
@@ -514,9 +520,9 @@ function openWatch(id){
   const mk=midOf(r); const onList=!!SYNC.watchlist[mk];
   const boxes=CONFIG.watchers.map(w=>'<label class="wchk"><input type="checkbox" value="'+esc(w)+'"> '+esc(w)+'</label>').join('');
   const wlNote=onList?'<p class="mnote">On the watchlist &mdash; saving this will clear it from the list.</p>':'';
-  const wi=watchInfo(r); let hist='';
-  if(wi&&wi.last){const grp=watchByDate(wi);
-    hist='<div class="addwatchhd">Past watches (tap &times; to remove)</div>'+grp.map(([iso,names])=>'<div class="wledit"><span>'+fmtDate(iso)+' &mdash; '+esc(names.join(', '))+'</span><button class="wlx" type="button" title="Remove this watch" data-iso="'+esc(iso)+'">&times;</button></div>').join('');}
+  let hist=''; const grpH=watchDates(mk);
+  if(grpH.length){
+    hist='<div class="addwatchhd">Past watches (tap &times; to remove)</div>'+grpH.map(([iso,names])=>'<div class="wledit"><span>'+fmtDate(iso)+(names.length?' &mdash; '+esc(names.join(', ')):'')+'</span><button class="wlx" type="button" title="Remove this watch" data-iso="'+esc(iso)+'">&times;</button></div>').join('');}
   showModal('Mark watched','<div class="mtitle">'+esc(r[C.title])+'</div><div class="wgrid">'+boxes+'</div><div class="addwatchhd">Date watched</div><input type="date" id="watchDate" class="minput mdate" value="'+today()+'" max="'+today()+'">'+wlNote+hist,
     'Save', async()=>{
       const who=[...document.querySelectorAll('#modal .wchk input:checked')].map(c=>c.value);
@@ -766,11 +772,9 @@ function cardHTML(r){const oc=String(r[C.owner]).trim().toLowerCase();
   const id=r[C.id], l=loanOf(id), w=watchInfo(r), wl=watchlistOf(r);
   const loanLine=l?'<div class="cstatus out"><span class="wlabel">On loan</span> <b>'+fmtDate(l.since)+'</b> <span class="wwho">&mdash; '+esc(l.borrower)+'</span></div>':'';
   let seenLine='';
-  if(w&&w.last){const grp=watchByDate(w);
+  if(w){const grp=watchDates(midOf(r));
     const ftag=iso=>{const f=Object.keys((w.dateFmts&&w.dateFmts[iso])||{}).map(fmtShort); return f.length?' <span class="fmttag">'+esc(f.join(', '))+'</span>':'';};
-    seenLine=grp.length
-      ?grp.map(([iso,names])=>'<div class="cstatus seen"><span class="wlabel">Watched</span> <b>'+fmtDate(iso)+'</b> <span class="wwho">&mdash; '+esc(names.join(', '))+'</span>'+ftag(iso)+'</div>').join('')
-      :'<div class="cstatus seen"><span class="wlabel">Watched</span> '+fmtDate(w.last)+'</div>';}
+    seenLine=grp.map(([iso,names])=>'<div class="cstatus seen"><span class="wlabel">Watched</span> <b>'+fmtDate(iso)+'</b>'+(names.length?' <span class="wwho">&mdash; '+esc(names.join(', '))+'</span>':'')+ftag(iso)+'</div>').join('');}
   const wlLine=wl?'<div class="cstatus wl"><span class="wlabel">Watchlist</span>'+(wl.who&&wl.who.length?' <span class="wwho">&mdash; '+esc(wl.who.join(', '))+'</span>':'')+'</div>':'';
   const status=loanLine+seenLine+wlLine;
   const acts='<div class="cacts"><button class="act" data-act="watch" data-id="'+esc(id)+'">&#10003; Watched</button><button class="act'+(l?' out':'')+'" data-act="lend" data-id="'+esc(id)+'">'+(l?'&#8617; Return':'&#8646; Lend')+'</button><button class="act'+(wl?' wlon':'')+'" data-act="watchlist" data-id="'+esc(id)+'">'+'<span class="wlstar">&#9733;</span> '+(wl?'On list':'Watchlist')+'</button></div>';

@@ -1,15 +1,14 @@
 // ============================================================
-// MASLINFLIX+ BACKEND · v12 · 2026-12-22 14:20 CT
-// Fix: "unwatch" (the x in the Watched dialog) now normalizes the
-// stored date the same way the viewer does, so a watch whose cell is
-// a Date object or a non-ISO string is actually matched and deleted
-// instead of resyncing back; also removes an empty-date watch, and
-// defaults a blank watch date to today so none are created.
-// (v11: Gemini movie ID uses live Google Search grounding.)
+// MASLINFLIX+ BACKEND · v13 · 2026-12-22 14:30 CT
+// Fix: never instant-catalog an UNRELEASED / future film — a title
+// whose release is after today (or flagged not-yet-released) now
+// falls to review instead of being added as watched/owned.
+// Includes v12 (unwatch date-normalize so the x actually deletes a
+// stuck watch) and v11 (Gemini live Google Search grounding).
 // Needs Script Property GEMINI_KEY (free key from aistudio.google.com);
 // without it, new movies just fall back to the nightly sweep.
 // ============================================================
-var SCRIPT_VERSION = 'v12 · 2026-12-22 14:20';
+var SCRIPT_VERSION = 'v13 · 2026-12-22 14:30';
 
 /************************************************************************
  * Maslinflix+ — Watch & Lending log backend (Google Apps Script)
@@ -534,10 +533,11 @@ function parseJsonLoose_(s) {
 function moviePrompt_(title, format) {
   var today = Utilities.formatDate(new Date(), Session.getScriptTimeZone(), 'yyyy-MM-dd');
   return 'You identify movies and TV series for a home movie collection. Today is ' + today + '. ' +
-    'When the guess says "new", "latest" or "recent", or could refer to a recently released title, SEARCH to find the correct current film — "new" means newest as of today, NOT the newest in your training. Never substitute an older entry in a franchise for a newer one you are unsure about. ' +
+    'When the guess says "new", "latest" or "recent", or could refer to a recently released title, SEARCH to find the correct current film — "new" means the newest title ALREADY RELEASED as of today, NOT the newest in your training and NOT an announced or upcoming one. Never substitute an older entry in a franchise for a newer one you are unsure about. ' +
+    'The film or series MUST have already had its public release (in theaters, streaming, or on disc) ON OR BEFORE today. If the best match is unreleased, announced, upcoming, or has a first release date after today, set found=false — someone cannot have watched or own a film that is not out yet. ' +
     'Given the person\'s best-guess title, reply with ONLY a JSON object (no other text), exactly these keys:\n' +
-    '{"found":boolean,"title":string,"year":number|null,"genre":string,"rating":string,"director":string,"cast":string,"summary":string,"series":string}\n' +
-    'found=false if you cannot confidently identify the SPECIFIC real, released film or series the person means (including when a relative title like "the new X" stays ambiguous even after searching) — never guess.\n' +
+    '{"found":boolean,"released":boolean,"title":string,"year":number|null,"genre":string,"rating":string,"director":string,"cast":string,"summary":string,"series":string}\n' +
+    'found=false if you cannot confidently identify the SPECIFIC real, released film or series the person means (including when a relative title like "the new X" stays ambiguous even after searching) — never guess. released=true ONLY if it was publicly released on or before today.\n' +
     'title = correct canonical title. year = release year (start year for a series). ' +
     'genre = ONE main genre word (Action, Sci-Fi, Comedy, Drama, Horror, Thriller, Animation/Family, War, Musical, Superhero, Documentary, TV Series). ' +
     'rating = US MPAA rating (G, PG, PG-13, R, NC-17) for a film, or a TV rating (e.g. TV-14) for a series; "" if genuinely unknown. ' +
@@ -559,9 +559,22 @@ function resolveMovie_(title, format) {
   if (!geminiKey_()) return null;   // no key -> review/nightly path
   var prompt = moviePrompt_(title, format);
   var g = tryResolve_(prompt, true);                              // 1) grounded (live web search)
-  if (g && typeof g.found !== 'undefined') return g.found ? g : null;   // search answered -> trust it
+  if (g && typeof g.found !== 'undefined') return acceptMovie_(g);   // search answered -> trust it (subject to release guard)
   var g2 = tryResolve_(prompt, false);                           // 2) grounding unavailable -> memory
-  return (g2 && g2.found) ? g2 : null;
+  return (g2 && typeof g2.found !== 'undefined') ? acceptMovie_(g2) : null;
+}
+
+// Gate a Gemini result before we instant-catalog it. Returns the movie only if
+// it's a confident, already-RELEASED match; otherwise null so the row falls to
+// 'review' (the nightly sweep). You can't watch or own a film that isn't out yet,
+// so an unreleased/future title must never be added instantly.
+function acceptMovie_(g) {
+  if (!g || !g.found) return null;
+  if (g.released === false) return null;                         // explicitly flagged not-yet-released
+  var y = parseInt(g.year, 10);
+  var curY = parseInt(Utilities.formatDate(new Date(), Session.getScriptTimeZone(), 'yyyy'), 10);
+  if (y && y > curY) return null;                                // release year is in the future
+  return g;
 }
 
 // Resolve ONE Add-list row: resolved.json -> catalog match -> additions match ->
@@ -618,6 +631,7 @@ function resolveAddRow_(rowVals, rowIdx, addSh, ctx) {
  *  (look in the log). "recent" should resolve to the CURRENT newest Dune, not Part Two. */
 function testGemini() {
   Logger.log('Script ' + SCRIPT_VERSION);
-  Logger.log('known:  ' + JSON.stringify(resolveMovie_('the matrix', 'Stream')));
-  Logger.log('recent: ' + JSON.stringify(resolveMovie_('the newest dune movie', 'Theater')));
+  Logger.log('known:    ' + JSON.stringify(resolveMovie_('the matrix', 'Stream')));
+  Logger.log('recent:   ' + JSON.stringify(resolveMovie_('the newest dune movie', 'Theater')));
+  Logger.log('unreleased(should be null): ' + JSON.stringify(resolveMovie_('the next avatar movie', 'Theater')));
 }

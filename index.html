@@ -382,9 +382,9 @@ function decadeOf(y){const n=parseInt(y); return isNaN(n)?'':(Math.floor(n/10)*1
 /* ===== Watch & Lending sync ===== */
 const CONFIG={
   endpoint:'https://script.google.com/macros/s/AKfycbzTZmGAycDYMqVNcN4wuxIAHGtkp291aFdEgXB8E5XouKZerGMQnroJV7fcv-2cSg-h/exec',
-  watchers:['Keith','Leigh Ann','Iain','Dad','Mum','Guest']
+  watchers:['Keith','LA','Iain','Dad','Mum','Guest']
 };
-const BUILD='2026.12.23-1954';   // bump this AND version.json together on every deploy
+const BUILD='2026.12.23-2003';   // bump this AND version.json together on every deploy
 // Track the ACTUAL visible height (Safari's toolbars shrink it below 100vh/100dvh),
 // so centered dialogs always fit and their footer never slips under the browser bar.
 (function(){var sv=function(){document.documentElement.style.setProperty('--vph',(window.visualViewport?window.visualViewport.height:window.innerHeight)+'px');};
@@ -419,6 +419,14 @@ function normTitle(t){return String(t).toLowerCase().replace(/\s+/g,' ').trim();
 function movieKeyOf(r){return normTitle(r[C.title])+'|'+String(r[C.year]).trim();}
 function midOf(r){const v=r[C.mid]; return (v!==undefined&&v!==null&&String(v).trim())?String(v):('k:'+movieKeyOf(r));}
 function toISO(s){if(!s)return ''; const m=/^(\d{4})-(\d{2})-(\d{2})/.exec(String(s)); if(m)return m[1]+'-'+m[2]+'-'+m[3]; const d=new Date(s); if(isNaN(d))return ''; return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');}
+// Rename watchers in historical backend records on load (e.g. old "Leigh Ann" -> "LA")
+// so names match CONFIG.watchers everywhere; new saves already use the current name.
+const WATCHER_ALIASES={'Leigh Ann':'LA'};
+function aliasWho(arr){return (arr||[]).map(w=>WATCHER_ALIASES[String(w).trim()]||w);}
+function normalizeWatchers(){
+  for(const mk in SYNC.watched){ (SYNC.watched[mk]||[]).forEach(ev=>{ if(ev&&ev.who)ev.who=aliasWho(ev.who); }); }
+  for(const mid in SYNC.watchlist){ const o=SYNC.watchlist[mid]; if(o&&o.who)o.who=aliasWho(o.who); }
+}
 let WIDX={};
 function buildWatchIndex(){WIDX={};
   for(const mk in SYNC.watched){const b=WIDX[mk]={persons:{},last:'',formats:{},dateFmts:{}};
@@ -443,7 +451,7 @@ async function syncFetch(){
     const u=CONFIG.endpoint+(CONFIG.endpoint.includes('?')?'&':'?')+'action=state&pass='+encodeURIComponent(FAMILY_PW);
     const res=await fetch(u,{method:'GET'});
     const j=await res.json();
-    if(j&&j.ok){SYNC.watched=j.watched||{}; SYNC.loans=j.loans||{}; SYNC.pending=j.pending||[]; SYNC.watchlist=j.watchlist||{}; SYNC.on=true; SYNC.err=false; SYNC.locked=false; if(j.script)SYNC.script=j.script; if(mergeAdditions(j.additions))_lastSig=''; updateFoot();}
+    if(j&&j.ok){SYNC.watched=j.watched||{}; SYNC.loans=j.loans||{}; SYNC.pending=j.pending||[]; SYNC.watchlist=j.watchlist||{}; normalizeWatchers(); SYNC.on=true; SYNC.err=false; SYNC.locked=false; if(j.script)SYNC.script=j.script; if(mergeAdditions(j.additions))_lastSig=''; updateFoot();}
     else if(j&&j.locked){SYNC.on=true; SYNC.locked=true; SYNC.busy=false; updateSyncDot(); showLogin(true); return;}
     else{SYNC.on=true; SYNC.err=true;}
   }catch(e){SYNC.on=true; SYNC.err=true;}
@@ -458,7 +466,7 @@ async function postAction(payload){
   try{
     const res=await fetch(CONFIG.endpoint,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify(payload)});
     const j=await res.json();
-    if(j&&j.ok){SYNC.watched=j.watched||{}; SYNC.loans=j.loans||{}; SYNC.pending=j.pending||[]; SYNC.watchlist=j.watchlist||{}; SYNC.err=false; SYNC.locked=false; SYNC.busy=false; if(j.script)SYNC.script=j.script; mergeAdditions(j.additions); _lastSig=syncSig(); updateSyncDot(); updateAddBtn(); updateFoot(); return j;}
+    if(j&&j.ok){SYNC.watched=j.watched||{}; SYNC.loans=j.loans||{}; SYNC.pending=j.pending||[]; SYNC.watchlist=j.watchlist||{}; normalizeWatchers(); SYNC.err=false; SYNC.locked=false; SYNC.busy=false; if(j.script)SYNC.script=j.script; mergeAdditions(j.additions); _lastSig=syncSig(); updateSyncDot(); updateAddBtn(); updateFoot(); return j;}
     if(j&&j.locked){SYNC.busy=false; SYNC.locked=true; updateSyncDot(); pwQueue.push(payload); showLogin(true); return null;}
     SYNC.busy=false; SYNC.err=true; updateSyncDot(); showToast('Couldn’t save — tap Retry.',()=>{postAction(payload).then(r=>{if(r)render();});}); return null;
   }catch(e){SYNC.busy=false; SYNC.err=true; updateSyncDot(); showToast('Couldn’t save — check your connection.',()=>{postAction(payload).then(r=>{if(r)render();});}); return null;}

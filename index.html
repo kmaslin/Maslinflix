@@ -53,6 +53,11 @@
   .wlchip{background:var(--bg);border:1px solid var(--line);color:var(--ink-dim);padding:4px 11px;border-radius:999px;font-family:var(--sans);font-size:12.5px;cursor:pointer;white-space:nowrap}
   .wlchip:hover{border-color:var(--accent);color:var(--ink)}
   .wlchip.on{border-color:var(--accent);background:rgba(224,182,75,.14);color:var(--accent)}
+  #filtBtn{display:none}
+  .filtcount{display:none;background:var(--accent);color:var(--bg);border-radius:999px;font-size:11px;font-weight:700;padding:0 6px;margin-left:5px}
+  .filtcount.show{display:inline-block}
+  .fcaret{display:inline-block;margin-left:4px;font-size:9px;opacity:.65;transition:transform .15s}
+  .toolbar.filt-open .fcaret{transform:rotate(180deg)}
   .statspanel{display:none;padding:14px 20px;border-bottom:1px solid var(--line);background:var(--panel);flex:0 0 auto;overflow:auto;max-height:42vh}
   .statspanel.open{display:block}
   .sgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:20px}
@@ -127,7 +132,10 @@
     .ctrlrow{flex-wrap:wrap}
     .ctrlrow .sortsel{flex:1 1 100%;width:100%;max-width:none}
     .ctrlspacer{display:none}
-    .ctrlrow #viewBtn,.ctrlrow #statsBtn,.ctrlrow #addBtn,.ctrlrow #wlBtn,.ctrlrow #clearBtn{flex:1 1 0;min-width:0;text-align:center;justify-content:center}
+    .ctrlrow #viewBtn,.ctrlrow #statsBtn,.ctrlrow #addBtn,.ctrlrow #wlBtn,.ctrlrow #filtBtn,.ctrlrow #clearBtn{flex:1 1 auto;min-width:max-content;text-align:center;justify-content:center}
+    #filtBtn{display:inline-flex;align-items:center;justify-content:center}
+    .filterrow{display:none}
+    .toolbar.filt-open .filterrow{display:grid}
     .chips{padding:8px 14px}
     .statspanel{padding:12px 14px;max-height:52vh}
     .sgrid{grid-template-columns:1fr}
@@ -278,6 +286,7 @@
     .tab{font-size:13.5px}
     .tab .cnt{font-size:11px}
     .multi-btn,.tbtn,.clearbtn{font-size:14px}
+    .ctrlrow .tbtn{padding:6px 5px;gap:3px}
     .multi-panel label{font-size:13.5px}
     .multi-panel .optcnt{font-size:12px}
     .sbox h4{font-size:11px}
@@ -310,10 +319,11 @@
     <button class="tbtn" id="statsBtn" type="button"><span class="btnico">&#128202;</span> Stats</button>
     <button class="tbtn" id="addBtn" type="button"><span class="addplus">&#43;</span> Movie</button>
     <button class="tbtn" id="wlBtn" type="button"><span class="wlstar">&#9733;</span> Watchlist</button>
+    <button class="tbtn filtbtn" id="filtBtn" type="button">Filters<span class="filtcount" id="filtCount"></span><span class="fcaret">&#9662;</span></button>
     <span class="ctrlspacer"></span>
     <button class="clearbtn" id="clearBtn" type="button" style="display:none">Clear all</button>
   </div>
-  <div class="filterrow">
+  <div class="filterrow" id="filterrow">
     <div class="multi" id="mGenre"></div>
     <div class="multi" id="mRating"></div>
     <div class="multi" id="mDecade"></div>
@@ -373,7 +383,7 @@ const CONFIG={
   endpoint:'https://script.google.com/macros/s/AKfycbzTZmGAycDYMqVNcN4wuxIAHGtkp291aFdEgXB8E5XouKZerGMQnroJV7fcv-2cSg-h/exec',
   watchers:['Keith','Leigh Ann','Iain','Dad','Mum','Guest']
 };
-const BUILD='2026.12.23-1934';   // bump this AND version.json together on every deploy
+const BUILD='2026.12.23-1946';   // bump this AND version.json together on every deploy
 // Track the ACTUAL visible height (Safari's toolbars shrink it below 100vh/100dvh),
 // so centered dialogs always fit and their footer never slips under the browser bar.
 (function(){var sv=function(){document.documentElement.style.setProperty('--vph',(window.visualViewport?window.visualViewport.height:window.innerHeight)+'px');};
@@ -625,7 +635,7 @@ function openAdd(){
 function updateAddBtn(){const el=document.getElementById('addBtn'); if(!el)return; const n=(SYNC.pending||[]).length; el.innerHTML='<span class="addplus">&#43;</span> Movie'+(n?' ('+n+')':'');}
 document.addEventListener('click',(e)=>{const b=e.target.closest&&e.target.closest('.act'); if(b){e.stopPropagation(); const id=b.dataset.id; const a=b.dataset.act; if(a==='watch')openWatch(id); else if(a==='lend')openLend(id); else if(a==='watchlist')openWatchlist(id);}});
 
-let state={tab:'all',q:'',genres:new Set(),ratings:new Set(),decades:new Set(),owners:new Set(),types:new Set(),statuses:new Set(),sort:C.series,dir:1,showStats:false,view:'auto',wlOnly:false,wlWho:''};
+let state={tab:'all',q:'',genres:new Set(),ratings:new Set(),decades:new Set(),owners:new Set(),types:new Set(),statuses:new Set(),sort:C.series,dir:1,showStats:false,view:'auto',wlOnly:false,wlWho:'',filtersOpen:false};
 
 function closeAllPanels(){document.querySelectorAll('.multi-panel.open').forEach(p=>p.classList.remove('open'));}
 document.addEventListener('click',()=>closeAllPanels());
@@ -788,6 +798,14 @@ function cardHTML(r){const oc=String(r[C.owner]).trim().toLowerCase();
     '<div class="cright">'+typeBadge(r[C.type])+'<div class="grrow">'+genreCell(r[C.genre])+ratingCell(r[C.rating])+'</div></div></div>'+
     status+'<div class="cdiv"></div>'+summ+
     '<div class="cfoot">'+line+cast+'<div class="cbottom"><div class="scores">'+sc+'</div><div class="ownloc">'+own+loc+'</div></div></div>'+acts+'</div>';}
+function updateFiltBtn(){
+  const fb=document.getElementById('filtBtn'), fc=document.getElementById('filtCount'), tb=document.querySelector('.toolbar');
+  if(!fb||!tb)return;
+  const n=FILTERSPEC.reduce((a,[_,k])=>a+state[k].size,0);
+  if(fc){ if(n){fc.textContent=n; fc.classList.add('show');} else fc.classList.remove('show'); }
+  fb.classList.toggle('on', state.filtersOpen || n>0);
+  tb.classList.toggle('filt-open', state.filtersOpen);
+}
 function renderWlChips(){
   const el=document.getElementById('wlchips'); if(!el)return;
   if(!state.wlOnly){el.style.display='none'; el.innerHTML=''; return;}
@@ -800,7 +818,7 @@ function renderWlChips(){
 }
 function render(){buildWatchIndex(); updateAddBtn();
   {const _wl=document.getElementById('wlBtn'); if(_wl){_wl.innerHTML='<span class="wlstar">&#9733;</span> Watchlist';}}
-  renderTabs(); renderHead(); renderWlChips();
+  renderTabs(); renderHead(); renderWlChips(); updateFiltBtn();
   const base=tabRows(state.tab);
   const rows=filtered(base);
   renderStatsPanel(rows, base.length);
@@ -823,6 +841,7 @@ viewBtn.onclick=()=>{ if(mq.matches) return; state.view = (state.view==='cards')
 clearBtn.onclick=clearAll;
 fSort.onchange=e=>{const parts=e.target.value.split(':');const map={SER:C.series,TIT:C.title,YR:C.year,MET:C.meta,RT:C.rt,AUD:C.audience,RAT:C.rating,GEN:C.genre};state.sort=parts[0]==='SEEN'?'SEEN':map[parts[0]]; state.dir=+parts[1]; render();};
 wlBtn.onclick=()=>{state.wlOnly=!state.wlOnly; if(!state.wlOnly)state.wlWho=''; wlBtn.classList.toggle('on',state.wlOnly); render();};
+{const fb=document.getElementById('filtBtn'); if(fb)fb.onclick=()=>{state.filtersOpen=!state.filtersOpen; render();};}
 {const sb=document.getElementById('syncBtn'); if(sb)sb.onclick=()=>{if(SYNC.locked)showLogin(true); else refreshAll();};}
 document.addEventListener('keydown',(e)=>{if(e.key==='Escape'){const m=document.getElementById('modal'); if(m&&m.classList.contains('open'))closeModal();}});
 {const bs=document.getElementById('appfoot'); if(bs)bs.textContent='Maslinflix+ · v'+BUILD;

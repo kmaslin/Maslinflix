@@ -49,8 +49,8 @@
   .sortsel:focus{border-color:var(--accent)}
   .clearbtn{background:none;border:1px solid var(--line);color:var(--accent);padding:5px 10px;border-radius:6px;font-size:13px;font-family:var(--sans);cursor:pointer}
   .clearbtn:hover{border-color:var(--accent)}
-  .wlchips{display:flex;flex-wrap:wrap;gap:6px;padding:8px 14px 0}
-  .wlchip{background:var(--bg);border:1px solid var(--line);color:var(--ink-dim);padding:4px 11px;border-radius:999px;font-family:var(--sans);font-size:12.5px;cursor:pointer;white-space:nowrap}
+  .wlchips{display:flex;flex-wrap:wrap;gap:5px;padding:8px 12px 0}
+  .wlchip{background:var(--bg);border:1px solid var(--line);color:var(--ink-dim);padding:4px 9px;border-radius:999px;font-family:var(--sans);font-size:12.5px;cursor:pointer;white-space:nowrap}
   .wlchip:hover{border-color:var(--accent);color:var(--ink)}
   .wlchip.on{border-color:var(--accent);background:rgba(224,182,75,.14);color:var(--accent)}
   #filtBtn{display:none}
@@ -384,7 +384,7 @@ const CONFIG={
   endpoint:'https://script.google.com/macros/s/AKfycbzTZmGAycDYMqVNcN4wuxIAHGtkp291aFdEgXB8E5XouKZerGMQnroJV7fcv-2cSg-h/exec',
   watchers:['Keith','LA','Iain','Dad','Mum','Guest']
 };
-const BUILD='2026.12.23-2003';   // bump this AND version.json together on every deploy
+const BUILD='2026.12.23-2008';   // bump this AND version.json together on every deploy
 // Track the ACTUAL visible height (Safari's toolbars shrink it below 100vh/100dvh),
 // so centered dialogs always fit and their footer never slips under the browser bar.
 (function(){var sv=function(){document.documentElement.style.setProperty('--vph',(window.visualViewport?window.visualViewport.height:window.innerHeight)+'px');};

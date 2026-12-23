@@ -49,6 +49,10 @@
   .sortsel:focus{border-color:var(--accent)}
   .clearbtn{background:none;border:1px solid var(--line);color:var(--accent);padding:5px 10px;border-radius:6px;font-size:13px;font-family:var(--sans);cursor:pointer}
   .clearbtn:hover{border-color:var(--accent)}
+  .wlchips{display:flex;flex-wrap:wrap;gap:6px;padding:8px 14px 0}
+  .wlchip{background:var(--bg);border:1px solid var(--line);color:var(--ink-dim);padding:4px 11px;border-radius:999px;font-family:var(--sans);font-size:12.5px;cursor:pointer;white-space:nowrap}
+  .wlchip:hover{border-color:var(--accent);color:var(--ink)}
+  .wlchip.on{border-color:var(--accent);background:rgba(224,182,75,.14);color:var(--accent)}
   .statspanel{display:none;padding:14px 20px;border-bottom:1px solid var(--line);background:var(--panel);flex:0 0 auto;overflow:auto;max-height:42vh}
   .statspanel.open{display:block}
   .sgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:20px}
@@ -318,6 +322,7 @@
     <div class="multi" id="mStatus"></div>
   </div>
 </div>
+<div class="wlchips" id="wlchips" style="display:none"></div>
 <div class="statspanel" id="statspanel"></div>
 <div class="tablewrap"><table><thead><tr id="head"></tr></thead><tbody id="body"></tbody></table><div class="cards" id="cards"></div><div class="appfoot" id="appfoot"></div></div>
 <div class="modal" id="modal"></div>
@@ -368,7 +373,7 @@ const CONFIG={
   endpoint:'https://script.google.com/macros/s/AKfycbzTZmGAycDYMqVNcN4wuxIAHGtkp291aFdEgXB8E5XouKZerGMQnroJV7fcv-2cSg-h/exec',
   watchers:['Keith','Leigh Ann','Iain','Dad','Mum','Guest']
 };
-const BUILD='2026.12.23-0031';   // bump this AND version.json together on every deploy
+const BUILD='2026.12.23-1934';   // bump this AND version.json together on every deploy
 // Track the ACTUAL visible height (Safari's toolbars shrink it below 100vh/100dvh),
 // so centered dialogs always fit and their footer never slips under the browser bar.
 (function(){var sv=function(){document.documentElement.style.setProperty('--vph',(window.visualViewport?window.visualViewport.height:window.innerHeight)+'px');};
@@ -620,7 +625,7 @@ function openAdd(){
 function updateAddBtn(){const el=document.getElementById('addBtn'); if(!el)return; const n=(SYNC.pending||[]).length; el.innerHTML='<span class="addplus">&#43;</span> Movie'+(n?' ('+n+')':'');}
 document.addEventListener('click',(e)=>{const b=e.target.closest&&e.target.closest('.act'); if(b){e.stopPropagation(); const id=b.dataset.id; const a=b.dataset.act; if(a==='watch')openWatch(id); else if(a==='lend')openLend(id); else if(a==='watchlist')openWatchlist(id);}});
 
-let state={tab:'all',q:'',genres:new Set(),ratings:new Set(),decades:new Set(),owners:new Set(),types:new Set(),statuses:new Set(),sort:C.series,dir:1,showStats:false,view:'auto',wlOnly:false};
+let state={tab:'all',q:'',genres:new Set(),ratings:new Set(),decades:new Set(),owners:new Set(),types:new Set(),statuses:new Set(),sort:C.series,dir:1,showStats:false,view:'auto',wlOnly:false,wlWho:''};
 
 function closeAllPanels(){document.querySelectorAll('.multi-panel.open').forEach(p=>p.classList.remove('open'));}
 document.addEventListener('click',()=>closeAllPanels());
@@ -658,7 +663,7 @@ makeMulti('mStatus','Status',()=>['Recently added','Not watched','Watched','On l
 
 const FILTERSPEC=[['Genre','genres','mGenre'],['Rating','ratings','mRating'],['Decade','decades','mDecade'],['Owner','owners','mOwner'],['Format','types','mType'],['Status','statuses','mStatus']];
 function anyFilter(){return !!state.q || state.wlOnly || FILTERSPEC.some(([_,k])=>state[k].size);}
-function clearAll(){state.q=''; q.value=''; state.wlOnly=false; wlBtn.classList.remove('on'); FILTERSPEC.forEach(([_,k,id])=>{state[k].clear(); document.getElementById(id)._rebuild();}); render();}
+function clearAll(){state.q=''; q.value=''; state.wlOnly=false; state.wlWho=''; wlBtn.classList.remove('on'); FILTERSPEC.forEach(([_,k,id])=>{state[k].clear(); document.getElementById(id)._rebuild();}); render();}
 
 const HEADCOLS=[['Series',C.series,'stk0'],['Title',C.title,'stk'],['Year',C.year],['Genre',C.genre],['Rated',C.rating],['Director',C.dir],['Cast',C.cast],
   ['Meta',C.meta],['RT',C.rt],['Aud',C.audience],['Owner',C.owner],['Format',C.type],['Location',C.loc],['Summary',C.summ]];
@@ -676,6 +681,7 @@ function matchFilters(r,except){
   if(except!=='types'&&state.types.size&&!state.types.has(r[C.type]))return false;
   if(except!=='statuses'&&state.statuses.size){const okS=[...state.statuses].some(st=>{if(st==='On loan')return !!loanOf(r[C.id]); if(st==='Recently added')return RECENT_ADDS.has(r[C.id]); const w=watchInfo(r); const seen=!!(w&&w.last); return st==='Watched'?seen:(st==='Not watched'?!seen:false);}); if(!okS)return false;}
   if(state.wlOnly&&!watchlistOf(r))return false;
+  if(state.wlOnly&&state.wlWho){const _wl=watchlistOf(r); if(!_wl||!(_wl.who||[]).includes(state.wlWho))return false;}
   if(q){const hay=deAccent([r[C.title],r[C.series],r[C.genre],r[C.dir],r[C.cast],r[C.summ]].join(' ').toLowerCase()); if(!hay.includes(q))return false;}
   return true;
 }
@@ -782,9 +788,19 @@ function cardHTML(r){const oc=String(r[C.owner]).trim().toLowerCase();
     '<div class="cright">'+typeBadge(r[C.type])+'<div class="grrow">'+genreCell(r[C.genre])+ratingCell(r[C.rating])+'</div></div></div>'+
     status+'<div class="cdiv"></div>'+summ+
     '<div class="cfoot">'+line+cast+'<div class="cbottom"><div class="scores">'+sc+'</div><div class="ownloc">'+own+loc+'</div></div></div>'+acts+'</div>';}
+function renderWlChips(){
+  const el=document.getElementById('wlchips'); if(!el)return;
+  if(!state.wlOnly){el.style.display='none'; el.innerHTML=''; return;}
+  const cnt={}; let total=0;
+  tabRows(state.tab).forEach(r=>{const wl=watchlistOf(r); if(!wl)return; total++; (wl.who||[]).forEach(w=>{cnt[w]=(cnt[w]||0)+1;});});
+  let chips='<button class="wlchip'+(state.wlWho===''?' on':'')+'" data-who="">All ('+total+')</button>';
+  CONFIG.watchers.forEach(w=>{ if(!cnt[w])return; chips+='<button class="wlchip'+(state.wlWho===w?' on':'')+'" data-who="'+esc(w)+'">'+esc(w)+' ('+cnt[w]+')</button>'; });
+  el.innerHTML=chips; el.style.display='';
+  el.querySelectorAll('.wlchip').forEach(b=>b.onclick=()=>{state.wlWho=b.dataset.who; render();});
+}
 function render(){buildWatchIndex(); updateAddBtn();
   {const _wl=document.getElementById('wlBtn'); if(_wl){_wl.innerHTML='<span class="wlstar">&#9733;</span> Watchlist';}}
-  renderTabs(); renderHead();
+  renderTabs(); renderHead(); renderWlChips();
   const base=tabRows(state.tab);
   const rows=filtered(base);
   renderStatsPanel(rows, base.length);
@@ -806,7 +822,7 @@ addBtn.onclick=openAdd;
 viewBtn.onclick=()=>{ if(mq.matches) return; state.view = (state.view==='cards') ? 'table' : 'cards'; render(); };
 clearBtn.onclick=clearAll;
 fSort.onchange=e=>{const parts=e.target.value.split(':');const map={SER:C.series,TIT:C.title,YR:C.year,MET:C.meta,RT:C.rt,AUD:C.audience,RAT:C.rating,GEN:C.genre};state.sort=parts[0]==='SEEN'?'SEEN':map[parts[0]]; state.dir=+parts[1]; render();};
-wlBtn.onclick=()=>{state.wlOnly=!state.wlOnly; wlBtn.classList.toggle('on',state.wlOnly); render();};
+wlBtn.onclick=()=>{state.wlOnly=!state.wlOnly; if(!state.wlOnly)state.wlWho=''; wlBtn.classList.toggle('on',state.wlOnly); render();};
 {const sb=document.getElementById('syncBtn'); if(sb)sb.onclick=()=>{if(SYNC.locked)showLogin(true); else refreshAll();};}
 document.addEventListener('keydown',(e)=>{if(e.key==='Escape'){const m=document.getElementById('modal'); if(m&&m.classList.contains('open'))closeModal();}});
 {const bs=document.getElementById('appfoot'); if(bs)bs.textContent='Maslinflix+ · v'+BUILD;

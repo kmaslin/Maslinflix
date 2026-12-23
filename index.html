@@ -129,7 +129,8 @@
   .ownloc{display:flex;gap:7px;align-items:center}
   .loc{font-size:11px;color:var(--ink-faint);font-family:var(--mono)}
   @media (max-width:700px){
-    .ctrlrow{flex-wrap:wrap}
+    .toolbar{padding:6px 12px}
+    .ctrlrow{flex-wrap:wrap;gap:6px}
     .ctrlrow .sortsel{flex:1 1 100%;width:100%;max-width:none}
     .ctrlspacer{display:none}
     .ctrlrow #viewBtn,.ctrlrow #statsBtn,.ctrlrow #addBtn,.ctrlrow #wlBtn,.ctrlrow #filtBtn,.ctrlrow #clearBtn{flex:1 1 auto;min-width:max-content;text-align:center;justify-content:center}
@@ -286,7 +287,7 @@
     .tab{font-size:13.5px}
     .tab .cnt{font-size:11px}
     .multi-btn,.tbtn,.clearbtn{font-size:14px}
-    .ctrlrow .tbtn{padding:6px 5px;gap:3px}
+    .ctrlrow .tbtn{padding:6px 4px;gap:3px;font-size:13.5px}
     .multi-panel label{font-size:13.5px}
     .multi-panel .optcnt{font-size:12px}
     .sbox h4{font-size:11px}
@@ -318,7 +319,7 @@
     <select id="fSort" class="sortsel" aria-label="Sort by"><option value="SER:1">Sort: Series</option><option value="TIT:1">Sort: Title (A–Z)</option><option value="YR:-1">Sort: Year (newest)</option><option value="YR:1">Sort: Year (oldest)</option><option value="MET:-1">Sort: Metascore</option><option value="RT:-1">Sort: Rotten Tomatoes</option><option value="AUD:-1">Sort: Audience Score</option><option value="SEEN:-1">Sort: Recently watched</option><option value="RAT:1">Sort: Rating</option><option value="GEN:1">Sort: Genre</option></select>
     <button class="tbtn" id="statsBtn" type="button"><span class="btnico">&#128202;</span> Stats</button>
     <button class="tbtn" id="addBtn" type="button"><span class="addplus">&#43;</span> Movie</button>
-    <button class="tbtn" id="wlBtn" type="button"><span class="wlstar">&#9733;</span> Watchlist</button>
+    <button class="tbtn" id="wlBtn" type="button"><span class="wlstar">&#9733;</span> Watch</button>
     <button class="tbtn filtbtn" id="filtBtn" type="button">Filters<span class="filtcount" id="filtCount"></span><span class="fcaret">&#9662;</span></button>
     <span class="ctrlspacer"></span>
     <button class="clearbtn" id="clearBtn" type="button" style="display:none">Clear all</button>
@@ -383,7 +384,7 @@ const CONFIG={
   endpoint:'https://script.google.com/macros/s/AKfycbzTZmGAycDYMqVNcN4wuxIAHGtkp291aFdEgXB8E5XouKZerGMQnroJV7fcv-2cSg-h/exec',
   watchers:['Keith','Leigh Ann','Iain','Dad','Mum','Guest']
 };
-const BUILD='2026.12.23-1946';   // bump this AND version.json together on every deploy
+const BUILD='2026.12.23-1954';   // bump this AND version.json together on every deploy
 // Track the ACTUAL visible height (Safari's toolbars shrink it below 100vh/100dvh),
 // so centered dialogs always fit and their footer never slips under the browser bar.
 (function(){var sv=function(){document.documentElement.style.setProperty('--vph',(window.visualViewport?window.visualViewport.height:window.innerHeight)+'px');};
@@ -817,7 +818,7 @@ function renderWlChips(){
   el.querySelectorAll('.wlchip').forEach(b=>b.onclick=()=>{state.wlWho=b.dataset.who; render();});
 }
 function render(){buildWatchIndex(); updateAddBtn();
-  {const _wl=document.getElementById('wlBtn'); if(_wl){_wl.innerHTML='<span class="wlstar">&#9733;</span> Watchlist';}}
+  {const _wl=document.getElementById('wlBtn'); if(_wl){_wl.innerHTML='<span class="wlstar">&#9733;</span> Watch';}}
   renderTabs(); renderHead(); renderWlChips(); updateFiltBtn();
   const base=tabRows(state.tab);
   const rows=filtered(base);

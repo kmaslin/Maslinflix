@@ -1,5 +1,9 @@
 // ============================================================
-// MASLINFLIX+ BACKEND · v16 · 2026-12-22 16:20 CT
+// MASLINFLIX+ BACKEND · v17 · 2026-12-26 04:50 CT
+// Gemini now returns one or more SIMPLE genre tags (comma-separated,
+// never slash-combined), uses Animation/Family as separate tags, and
+// always tags Christmas/holiday films with "Christmas". (Prior header below.)
+// ----- v16 · 2026-12-22 16:20 CT
 // Faster deferred-add pickup: after the nightly sweep writes resolved.json,
 // the backend now (1) reads resolved.json + the catalog from GitHub's raw
 // endpoint WITH a cache-buster so it's never stale, (2) auto-processes at
@@ -9,7 +13,7 @@
 // (safe instant-add), v13 (no future films), v12 (unwatch fix), v11 (grounding).
 // Needs Script Property GEMINI_KEY (free key from aistudio.google.com).
 // ============================================================
-var SCRIPT_VERSION = 'v16 · 2026-12-22 16:20';
+var SCRIPT_VERSION = 'v17 · 2026-12-26 04:50';
 
 /************************************************************************
  * Maslinflix+ — Watch & Lending log backend (Google Apps Script)
@@ -555,7 +559,7 @@ function moviePrompt_(title, format) {
     '{"found":boolean,"released":boolean,"title":string,"year":number|null,"genre":string,"rating":string,"director":string,"cast":string,"summary":string,"series":string}\n' +
     'found=false if you cannot confidently identify the SPECIFIC real, released film or series the person means (including when a relative title like "the new X" stays ambiguous even after searching) — never guess. released=true ONLY if it was publicly released on or before today.\n' +
     'title = correct canonical title. year = release year (start year for a series). ' +
-    'genre = ONE main genre word (Action, Sci-Fi, Comedy, Drama, Horror, Thriller, Animation/Family, War, Musical, Superhero, Documentary, TV Series). ' +
+    'genre = one or more SIMPLE genre tags, comma-separated (e.g. "Action, Comedy" or "Comedy, Christmas"); never combine with a slash, and use "Animation" and "Family" as separate tags, not "Animation/Family". Add a second tag only when it clearly applies. ALWAYS include "Christmas" as a tag for Christmas/holiday films. Draw from: Action, Adventure, Animation, Christmas, Comedy, Crime, Documentary, Drama, Family, Fantasy, Horror, Musical, Sci-Fi, Superhero, Thriller, War, Western, TV Series. ' +
     'rating = US MPAA rating (G, PG, PG-13, R, NC-17) for a film, or a TV rating (e.g. TV-14) for a series; "" if genuinely unknown. ' +
     'director = director(s), or the creator for a series. cast = 3 to 4 main cast members, comma-separated. ' +
     'summary = exactly ONE concise, neutral, encyclopedic sentence (no spoilers, no marketing language). ' +

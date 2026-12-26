@@ -386,7 +386,7 @@ const CONFIG={
   endpoint:'https://script.google.com/macros/s/AKfycbzTZmGAycDYMqVNcN4wuxIAHGtkp291aFdEgXB8E5XouKZerGMQnroJV7fcv-2cSg-h/exec',
   watchers:['Keith','LA','Iain','Dad','Mum','Guest']
 };
-const BUILD='2026.12.26-0502';   // bump this AND version.json together on every deploy
+const BUILD='2026.12.26-0506';   // bump this AND version.json together on every deploy
 // Track the ACTUAL visible height (Safari's toolbars shrink it below 100vh/100dvh),
 // so centered dialogs always fit and their footer never slips under the browser bar.
 (function(){var sv=function(){document.documentElement.style.setProperty('--vph',(window.visualViewport?window.visualViewport.height:window.innerHeight)+'px');};
@@ -712,6 +712,7 @@ function facetCountsFor(key){
   for(const r of tabRows(state.tab)){
     if(!matchFilters(r,key))continue;
     if(key==='statuses'){const w=watchInfo(r); const seen=!!(w&&w.last); const sk=seen?'Watched':'Not watched'; map[sk]=(map[sk]||0)+1; if(loanOf(r[C.id]))map['On loan']=(map['On loan']||0)+1; if(RECENT_ADDS.has(r[C.id]))map['Recently added']=(map['Recently added']||0)+1; continue;}
+    if(key==='genres'){genreList(r[C.genre]).forEach(g=>map[g]=(map[g]||0)+1); continue;}
     const v=key==='decades'?decadeOf(r[C.year]):r[idx];
     if(v!==undefined&&v!==null&&String(v).trim())map[v]=(map[v]||0)+1;
   }

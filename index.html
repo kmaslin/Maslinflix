@@ -84,7 +84,7 @@
   .yr{font-variant-numeric:tabular-nums;color:var(--ink-dim)}
   .genre-c,.rating-c{white-space:nowrap}
   .genre-tag{display:inline-block;font-size:10px;padding:2px 8px;border-radius:10px;background:rgba(111,179,201,.12);color:var(--genre);border:1px solid rgba(111,179,201,.3);margin:0 4px 3px 0;vertical-align:middle}
-  .genre-tag.genre-xmas{background:rgba(224,108,108,.14);color:#e58b8b;border-color:rgba(224,108,108,.35)}
+  .genre-tag.genre-xmas{background:rgba(224,108,108,.18);color:#5fc46b;border-color:rgba(224,108,108,.45)}
   .rtag{display:inline-block;font-size:10px;font-weight:600;font-family:var(--mono);padding:2px 7px;border-radius:4px;border:1px solid transparent}
   .r-g{color:#8ec07c;background:rgba(142,192,124,.12);border-color:rgba(142,192,124,.3)}
   .r-pg{color:#7fb2e0;background:rgba(127,178,224,.12);border-color:rgba(127,178,224,.3)}
@@ -387,7 +387,7 @@ const CONFIG={
   endpoint:'https://script.google.com/macros/s/AKfycbzTZmGAycDYMqVNcN4wuxIAHGtkp291aFdEgXB8E5XouKZerGMQnroJV7fcv-2cSg-h/exec',
   watchers:['Keith','LA','Iain','Dad','Mum','Guest']
 };
-const BUILD='2026.12.26-0527';   // bump this AND version.json together on every deploy
+const BUILD='2026.12.26-1629';   // bump this AND version.json together on every deploy
 // Track the ACTUAL visible height (Safari's toolbars shrink it below 100vh/100dvh),
 // so centered dialogs always fit and their footer never slips under the browser bar.
 (function(){var sv=function(){document.documentElement.style.setProperty('--vph',(window.visualViewport?window.visualViewport.height:window.innerHeight)+'px');};
@@ -659,7 +659,7 @@ function makeMulti(elId,label,getOptions,selSet,countKey){
   function rebuild(){const opts=getOptions(); const counts=countKey?facetCountsFor(countKey):null;
     panel.innerHTML=opts.map(o=>{const c=counts?(counts[o]||0):null; const cnt=c!=null?' <span class="optcnt">('+c+')</span>':'';
       return '<label'+(c===0?' class="zero"':'')+'><input type="checkbox" value="'+esc(o)+'"'+(selSet.has(o)?' checked':'')+'>'+esc(o)+cnt+'</label>';}).join('')+'<button class="multi-clear" type="button">Clear</button>';
-    panel.querySelectorAll('input').forEach(cb=>cb.onchange=()=>{cb.checked?selSet.add(cb.value):selSet.delete(cb.value); syncLabel(); render();});
+    panel.querySelectorAll('input').forEach(cb=>cb.onchange=()=>{cb.checked?selSet.add(cb.value):selSet.delete(cb.value); syncLabel(); render(); rebuild();});
     panel.querySelector('.multi-clear').onclick=(e)=>{e.stopPropagation(); selSet.clear(); rebuild(); syncLabel(); render();};
     syncLabel();}
   btn.onclick=(e)=>{e.stopPropagation(); const open=panel.classList.contains('open'); closeAllPanels();

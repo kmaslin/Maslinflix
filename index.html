@@ -387,7 +387,7 @@ const CONFIG={
   endpoint:'https://script.google.com/macros/s/AKfycbzTZmGAycDYMqVNcN4wuxIAHGtkp291aFdEgXB8E5XouKZerGMQnroJV7fcv-2cSg-h/exec',
   watchers:['Keith','LA','Iain','Dad','Mum','Guest']
 };
-const BUILD='2026.12.26-0518';   // bump this AND version.json together on every deploy
+const BUILD='2026.12.26-0527';   // bump this AND version.json together on every deploy
 // Track the ACTUAL visible height (Safari's toolbars shrink it below 100vh/100dvh),
 // so centered dialogs always fit and their footer never slips under the browser bar.
 (function(){var sv=function(){document.documentElement.style.setProperty('--vph',(window.visualViewport?window.visualViewport.height:window.innerHeight)+'px');};
@@ -697,7 +697,7 @@ function renderHead(){const ths=HEADCOLS.map(([lbl,idx,cls])=>{const s=state.sor
   head.querySelectorAll('th[data-i]').forEach(th=>th.onclick=()=>{const i=+th.dataset.i; if(state.sort===i)state.dir*=-1;else{state.sort=i;state.dir=1;} render();});}
 function matchFilters(r,except){
   const q=deAccent(state.q.toLowerCase());
-  if(except!=='genres'&&state.genres.size&&!genreList(r[C.genre]).some(g=>state.genres.has(g)))return false;
+  if(except!=='genres'&&state.genres.size&&![...state.genres].every(g=>genreList(r[C.genre]).includes(g)))return false;
   if(except!=='ratings'&&state.ratings.size&&!state.ratings.has(r[C.rating]))return false;
   if(except!=='decades'&&state.decades.size&&!state.decades.has(decadeOf(r[C.year])))return false;
   if(except!=='owners'&&state.owners.size&&!state.owners.has(r[C.owner]))return false;
@@ -713,7 +713,7 @@ function facetCountsFor(key){
   for(const r of tabRows(state.tab)){
     if(!matchFilters(r,key))continue;
     if(key==='statuses'){const w=watchInfo(r); const seen=!!(w&&w.last); const sk=seen?'Watched':'Not watched'; map[sk]=(map[sk]||0)+1; if(loanOf(r[C.id]))map['On loan']=(map['On loan']||0)+1; if(RECENT_ADDS.has(r[C.id]))map['Recently added']=(map['Recently added']||0)+1; continue;}
-    if(key==='genres'){genreList(r[C.genre]).forEach(g=>map[g]=(map[g]||0)+1); continue;}
+    if(key==='genres'){const gl=genreList(r[C.genre]); if([...state.genres].every(g=>gl.includes(g)))gl.forEach(g=>map[g]=(map[g]||0)+1); continue;}
     const v=key==='decades'?decadeOf(r[C.year]):r[idx];
     if(v!==undefined&&v!==null&&String(v).trim())map[v]=(map[v]||0)+1;
   }

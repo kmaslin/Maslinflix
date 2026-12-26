@@ -118,6 +118,7 @@
   .cseries{font-family:var(--mono);font-size:12px;color:var(--series);margin-top:3px}
   .cright{display:flex;flex-direction:column;align-items:flex-end;gap:5px;flex:0 0 auto}
   .grrow{display:flex;gap:5px;align-items:center}
+  .cgenres{margin-top:7px;margin-bottom:-3px}
   .cdiv{height:1px;background:var(--line);margin:11px 0 10px}
   .csumm{font-size:12px;color:var(--ink);opacity:.92;line-height:1.5}
   .cfoot{margin-top:11px;display:flex;flex-direction:column;gap:3px}
@@ -386,7 +387,7 @@ const CONFIG={
   endpoint:'https://script.google.com/macros/s/AKfycbzTZmGAycDYMqVNcN4wuxIAHGtkp291aFdEgXB8E5XouKZerGMQnroJV7fcv-2cSg-h/exec',
   watchers:['Keith','LA','Iain','Dad','Mum','Guest']
 };
-const BUILD='2026.12.26-0506';   // bump this AND version.json together on every deploy
+const BUILD='2026.12.26-0518';   // bump this AND version.json together on every deploy
 // Track the ACTUAL visible height (Safari's toolbars shrink it below 100vh/100dvh),
 // so centered dialogs always fit and their footer never slips under the browser bar.
 (function(){var sv=function(){document.documentElement.style.setProperty('--vph',(window.visualViewport?window.visualViewport.height:window.innerHeight)+'px');};
@@ -808,7 +809,8 @@ function cardHTML(r){const oc=String(r[C.owner]).trim().toLowerCase();
   const status=loanLine+seenLine+wlLine;
   const acts='<div class="cacts"><button class="act" data-act="watch" data-id="'+esc(id)+'">&#10003; Watched</button><button class="act'+(l?' out':'')+'" data-act="lend" data-id="'+esc(id)+'">'+(l?'&#8617; Return':'&#8646; Lend')+'</button><button class="act'+(wl?' wlon':'')+'" data-act="watchlist" data-id="'+esc(id)+'">'+'<span class="wlstar">&#9733;</span> '+(wl?'On list':'Watchlist')+'</button></div>';
   return '<div class="card"><div class="chead"><div class="cleft"><div class="ctitle">'+(wl?'<span class="wlstar" title="'+esc('On watchlist'+(wl.who&&wl.who.length?' — '+wl.who.join(', '):''))+'">&#9733; </span>':'')+esc(r[C.title])+'</div>'+ser+'</div>'+
-    '<div class="cright">'+typeBadge(r[C.type])+'<div class="grrow">'+genreCell(r[C.genre])+ratingCell(r[C.rating])+'</div></div></div>'+
+    '<div class="cright">'+typeBadge(r[C.type])+ratingCell(r[C.rating])+'</div></div>'+
+    (genreCell(r[C.genre])?'<div class="cgenres">'+genreCell(r[C.genre])+'</div>':'')+
     status+'<div class="cdiv"></div>'+summ+
     '<div class="cfoot">'+line+cast+'<div class="cbottom"><div class="scores">'+sc+'</div><div class="ownloc">'+own+loc+'</div></div></div>'+acts+'</div>';}
 function updateFiltBtn(){

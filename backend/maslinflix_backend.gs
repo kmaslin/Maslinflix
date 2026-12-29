@@ -1,5 +1,11 @@
 // ============================================================
-// MASLINFLIX+ BACKEND · v17 · 2026-12-26 04:50 CT
+// MASLINFLIX+ BACKEND · v18 · 2026-12-29 03:40 CT
+// Adds a Runtime column (whole minutes) as the 17th catalog column.
+// Gemini now also returns "runtime" (integer minutes) for newly
+// catalogued films, and the Additions bridge carries it through to the
+// viewer. The nightly sweep verifies/backfills runtime for the rest.
+// (Prior header below.)
+// ----- v17 · 2026-12-26 04:50 CT
 // Gemini now returns one or more SIMPLE genre tags (comma-separated,
 // never slash-combined), uses Animation/Family as separate tags, and
 // always tags Christmas/holiday films with "Christmas". (Prior header below.)
@@ -13,7 +19,7 @@
 // (safe instant-add), v13 (no future films), v12 (unwatch fix), v11 (grounding).
 // Needs Script Property GEMINI_KEY (free key from aistudio.google.com).
 // ============================================================
-var SCRIPT_VERSION = 'v17 · 2026-12-26 04:50';
+var SCRIPT_VERSION = 'v18 · 2026-12-29 03:40';
 
 /************************************************************************
  * Maslinflix+ — Watch & Lending log backend (Google Apps Script)
@@ -75,7 +81,7 @@ var WATCHLIST_TAB = 'Watchlist';
 var ADDITIONS_TAB = 'Additions';   // Gemini-catalogued movies, merged by the app, folded into the HTML catalog nightly
 // Same column order as the embedded catalog in index.html, so additions merge straight in.
 var CATALOG_COLS = ['Series', 'Movie Title', 'Year', 'Genre', 'Rating', 'Director', 'Main Cast',
-  'Metascore', 'RT Tomatometer', 'Owner', 'Type', 'Brief Summary', 'Location', 'Audience Score', 'ID', 'MID'];
+  'Metascore', 'RT Tomatometer', 'Owner', 'Type', 'Brief Summary', 'Location', 'Audience Score', 'ID', 'MID', 'Runtime'];
 
 function sheet_(name, headers) {
   var ss = SpreadsheetApp.getActiveSpreadsheet();
@@ -91,7 +97,7 @@ function additionsSheet_() { return sheet_(ADDITIONS_TAB, CATALOG_COLS); }
 // Rows (with a MID) the app merges into the catalog on load.
 function additionsRows_() {
   var v = additionsSheet_().getDataRange().getValues(), out = [];
-  for (var i = 1; i < v.length; i++) { if (String(v[i][15] || '').trim()) out.push(v[i].slice(0, 16)); }
+  for (var i = 1; i < v.length; i++) { if (String(v[i][15] || '').trim()) out.push(v[i].slice(0, 17)); }
   return out;
 }
 
@@ -556,7 +562,7 @@ function moviePrompt_(title, format) {
     'When the guess says "new", "latest" or "recent", or could refer to a recently released title, SEARCH to find the correct current film — "new" means the newest title ALREADY RELEASED as of today, NOT the newest in your training and NOT an announced or upcoming one. Never substitute an older entry in a franchise for a newer one you are unsure about. ' +
     'The film or series MUST have already had its public release (in theaters, streaming, or on disc) ON OR BEFORE today. If the best match is unreleased, announced, upcoming, or has a first release date after today, set found=false — someone cannot have watched or own a film that is not out yet. ' +
     'Given the person\'s best-guess title, reply with ONLY a JSON object (no other text), exactly these keys:\n' +
-    '{"found":boolean,"released":boolean,"title":string,"year":number|null,"genre":string,"rating":string,"director":string,"cast":string,"summary":string,"series":string}\n' +
+    '{"found":boolean,"released":boolean,"title":string,"year":number|null,"genre":string,"rating":string,"director":string,"cast":string,"summary":string,"series":string,"runtime":number|null}\n' +
     'found=false if you cannot confidently identify the SPECIFIC real, released film or series the person means (including when a relative title like "the new X" stays ambiguous even after searching) — never guess. released=true ONLY if it was publicly released on or before today.\n' +
     'title = correct canonical title. year = release year (start year for a series). ' +
     'genre = one or more SIMPLE genre tags, comma-separated (e.g. "Action, Comedy" or "Comedy, Christmas"); never combine with a slash, and use "Animation" and "Family" as separate tags, not "Animation/Family". Add a second tag only when it clearly applies. ALWAYS include "Christmas" as a tag for Christmas/holiday films. Draw from: Action, Adventure, Animation, Christmas, Comedy, Crime, Documentary, Drama, Family, Fantasy, Horror, Musical, Sci-Fi, Superhero, Thriller, War, Western, TV Series. ' +
@@ -564,6 +570,7 @@ function moviePrompt_(title, format) {
     'director = director(s), or the creator for a series. cast = 3 to 4 main cast members, comma-separated. ' +
     'summary = exactly ONE concise, neutral, encyclopedic sentence (no spoilers, no marketing language). ' +
     'series = if part of a franchise, "<Franchise> #<N>" by release order (e.g. "Dune #3", "John Wick #4"); otherwise "-". ' +
+    'runtime = the main theatrical/standard running time in WHOLE minutes as an integer (e.g. 142), or null if genuinely unknown; for a TV series use null. ' +
     'Do NOT include any critic scores, percentages, Metascore, Rotten Tomatoes or audience numbers. ' +
     'The person is logging a ' + (format || 'movie') + '. Best-guess title: "' + String(title) + '"';
 }
@@ -650,9 +657,10 @@ function resolveAddRow_(rowVals, rowIdx, addSh, ctx) {
       else {
         mid = 'f' + pad4_(ctx.nextMid); var newId = 'mv' + pad4_(ctx.nextId); ctx.nextMid++; ctx.nextId++;
         var typ = fmt || 'Stream', physical = !(typ === 'Stream' || typ === 'Theater');
+        var rt = parseInt(g.runtime, 10); if (!rt || isNaN(rt) || rt <= 0) rt = '';
         var row = [String(g.series || '-'), canon, (g.year || ''), String(g.genre || ''), String(g.rating || ''),
           String(g.director || ''), String(g.cast || ''), '', '', (physical ? addOwner : ''), typ,
-          String(g.summary || ''), (physical ? 'Shelf' : ''), '', newId, mid];
+          String(g.summary || ''), (physical ? 'Shelf' : ''), '', newId, mid, rt];
         ctx.ash.appendRow(row);
         ctx.add[norm_(canon)] = { mid: mid, title: canon };   // a duplicate later in the same run reuses it
         isNew = true;
